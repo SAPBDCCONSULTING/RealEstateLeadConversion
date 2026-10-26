@@ -1,0 +1,90 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { PrismaService } from '../database/prisma.service';
+import { BillingEventType, BillingEventStatus, InvoiceStatus } from '@prisma/client';
+
+@Injectable()
+export class BillingService {
+  private readonly logger = new Logger(BillingService.name);
+  private readonly visitFee: number;
+  private readonly gstRate: number;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly configService: ConfigService,
+  ) {
+    this.visitFee = this.configService.get<number>('VISIT_FEE_INR', 500);
+    this.gstRate = this.configService.get<number>('GST_RATE', 0.18);
+  }
+
+  /** Create a billing event for a completed visit */
+  async createVisitBillingEvent(tenantId: string, visitId: string) {
+    return this.prisma.billingEvent.create({
+      data: {
+        tenantId,
+        visitId,
+        type: BillingEventType.VISIT_FEE,
+        amount: this.visitFee,
+        currency: 'INR',
+        status: BillingEventStatus.PENDING,
+      },
+    });
+  }
+
+  /** Generate an invoice for a billing period */
+  async generateInvoice(tenantId: string, periodStart: Date, periodEnd: Date) {
+    // Find all pending billing events in the period
+    const events = await this.prisma.billingEvent.findMany({
+      where: {
+        tenantId,
+        status: BillingEventStatus.PENDING,
+        createdAt: { gte: periodStart, lte: periodEnd },
+      },
+    });
+
+    const visitFeeTotal = events
+      .filter((e) => e.type === BillingEventType.VISIT_FEE)
+      .reduce((sum, e) => sum + e.amount, 0);
+
+    const visitCount = events.filter((e) => e.type === BillingEventType.VISIT_FEE).length;
+    const gstAmount = visitFeeTotal * this.gstRate;
+    const totalAmount = visitFeeTotal + gstAmount;
+
+    const invoice = await this.prisma.invoice.create({
+      data: {
+        tenantId,
+        periodStart,
+        periodEnd,
+        visitFeeTotal,
+        visitCount,
+        gstAmount,
+        totalAmount,
+        status: InvoiceStatus.DRAFT,
+      },
+    });
+
+    // Link billing events to invoice
+    await this.prisma.billingEvent.updateMany({
+      where: { id: { in: events.map((e) => e.id) } },
+      data: { invoiceId: invoice.id, status: BillingEventStatus.INVOICED },
+    });
+
+    return invoice;
+  }
+
+  /** List invoices for a tenant */
+  async findInvoices(tenantId: string) {
+    return this.prisma.invoice.findMany({
+      where: { tenantId },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  /** Mark invoice as paid */
+  async markPaid(invoiceId: string) {
+    return this.prisma.invoice.update({
+      where: { id: invoiceId },
+      data: { status: InvoiceStatus.PAID, paidAt: new Date() },
+    });
+  }
+}

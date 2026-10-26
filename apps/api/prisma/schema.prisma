@@ -1,0 +1,519 @@
+// ──────────────────────────────────────────────────────────
+// Prisma Schema — Real Estate Lead Conversion Agent
+// ──────────────────────────────────────────────────────────
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ────────────────────────────────────────────────
+
+enum UserRole {
+  PLATFORM_ADMIN
+  CUSTOMER_ADMIN
+  SALES_MANAGER
+  SALES_EXECUTIVE
+}
+
+enum ProjectStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum LeadSource {
+  WHATSAPP
+  META_ADS
+  GOOGLE_ADS
+  WEBSITE
+  PORTAL
+  MISSED_CALL
+}
+
+enum LeadStatus {
+  NEW
+  QUALIFYING
+  QUALIFIED
+  VISIT_REQUESTED
+  VISIT_BOOKED
+  VISIT_COMPLETED
+  CONVERTED
+  LOST
+}
+
+enum QualificationScore {
+  HOT
+  WARM
+  COLD
+}
+
+enum PurchasePurpose {
+  SELF_USE
+  INVESTMENT
+}
+
+enum FinancingStatus {
+  LOAN_NEEDED
+  PRE_APPROVED
+  CASH
+}
+
+enum ConversationChannel {
+  WHATSAPP
+  WEBSITE_CHAT
+}
+
+enum ConversationState {
+  GREETING
+  DISCOVERY
+  QUALIFYING
+  PROPERTY_DISCUSSION
+  VISIT_PROPOSAL
+  ACTIVE
+  HANDED_OFF
+  CLOSED
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum MessageSender {
+  BUYER
+  AI_AGENT
+  SALESPERSON
+}
+
+enum ContentType {
+  TEXT
+  IMAGE
+  DOCUMENT
+  LOCATION
+  VOICE_NOTE
+  TEMPLATE
+  INTERACTIVE
+}
+
+enum VisitRequestStatus {
+  PENDING_CONFIRMATION
+  CONFIRMED
+  DECLINED
+  RESCHEDULED
+  CANCELLED
+}
+
+enum VisitStatus {
+  UPCOMING
+  REMINDER_SENT
+  COMPLETED
+  NO_SHOW
+  CANCELLED
+}
+
+enum BillingEventType {
+  VISIT_FEE
+  SUBSCRIPTION
+}
+
+enum BillingEventStatus {
+  PENDING
+  INVOICED
+  PAID
+  DISPUTED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PAID
+  OVERDUE
+}
+
+enum WebhookEventStatus {
+  RECEIVED
+  PROCESSED
+  FAILED
+  DUPLICATE
+}
+
+// ─── Models ───────────────────────────────────────────────
+
+/// Multi-tenant account — each real estate company is a tenant
+model Tenant {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  settings  Json     @default("{}")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  projects      Project[]
+  users         User[]
+  contacts      Contact[]
+  leads         Lead[]
+  billingEvents BillingEvent[]
+  invoices      Invoice[]
+  webhookEvents WebhookEvent[]
+  auditLogs     AuditLog[]
+
+  @@index([slug])
+  @@map("tenants")
+}
+
+/// Real estate project / property listing
+model Project {
+  id             String        @id @default(cuid())
+  tenantId       String
+  name           String
+  reraId         String?
+  description    String?       @db.Text
+  location       String?
+  city           String?
+  state          String?
+  configurations Json          @default("[]")   // Array of { type, area, priceRange }
+  amenities      String[]      @default([])
+  possessionDate DateTime?
+  paymentPlans   Json          @default("[]")
+  status         ProjectStatus @default(ACTIVE)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  // Relations
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  leads          Lead[]
+  visitRequests  VisitRequest[]
+  visits         Visit[]
+  knowledgeItems KnowledgeItem[]
+
+  @@index([tenantId])
+  @@index([tenantId, status])
+  @@index([city])
+  @@map("projects")
+}
+
+/// Internal platform user (admin, sales manager, sales exec)
+model User {
+  id        String   @id @default(cuid())
+  tenantId  String
+  name      String
+  email     String   @unique
+  phone     String?
+  password  String?           // Hashed password
+  role      UserRole @default(SALES_EXECUTIVE)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  tenant         Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  assignedLeads  Lead[]         @relation("AssignedLeads")
+  visitRequests  VisitRequest[] @relation("AssignedVisitRequests")
+  assignedVisits Visit[]        @relation("AssignedVisits")
+  completedVisits Visit[]       @relation("CompletedVisits")
+  auditLogs      AuditLog[]
+
+  @@index([tenantId])
+  @@index([tenantId, role])
+  @@index([email])
+  @@map("users")
+}
+
+/// Deduplicated contact entity — a single buyer across leads
+model Contact {
+  id        String   @id @default(cuid())
+  tenantId  String
+  phone     String
+  email     String?
+  name      String?
+  source    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  leads  Lead[]
+
+  @@unique([tenantId, phone])
+  @@index([tenantId])
+  @@index([phone])
+  @@map("contacts")
+}
+
+/// A lead ties a contact to a project with qualification state
+model Lead {
+  id           String     @id @default(cuid())
+  tenantId     String
+  contactId    String
+  projectId    String?
+  source       LeadSource @default(WHATSAPP)
+  sourceDetail Json       @default("{}")   // Campaign, ad set, etc.
+  status       LeadStatus @default(NEW)
+  assignedToId String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  // Relations
+  tenant               Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contact              Contact               @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  project              Project?              @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  assignedTo           User?                 @relation("AssignedLeads", fields: [assignedToId], references: [id], onDelete: SetNull)
+  qualificationProfile QualificationProfile?
+  conversations        Conversation[]
+  visitRequests        VisitRequest[]
+  visits               Visit[]
+
+  @@index([tenantId])
+  @@index([tenantId, status])
+  @@index([contactId])
+  @@index([projectId])
+  @@index([assignedToId])
+  @@index([createdAt])
+  @@map("leads")
+}
+
+/// AI-built qualification profile for a lead
+model QualificationProfile {
+  id                    String            @id @default(cuid())
+  leadId                String            @unique
+  budget                String?
+  configuration         String?           // e.g., "3BHK"
+  preferredLocation     String?
+  purchaseTimeline      String?           // e.g., "3-6 months"
+  purpose               PurchasePurpose?
+  financingStatus       FinancingStatus?
+  decisionMakers        String?           // e.g., "Self + Spouse"
+  hasSeenOtherProjects  Boolean?
+  score                 QualificationScore?
+  scoreReason           String?
+  completeness          Float             @default(0)   // 0-100 percentage
+  rawData               Json              @default("{}")
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  // Relations
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([score])
+  @@map("qualification_profiles")
+}
+
+/// A conversation thread (WhatsApp or website chat)
+model Conversation {
+  id             String             @id @default(cuid())
+  leadId         String
+  channel        ConversationChannel @default(WHATSAPP)
+  state          ConversationState   @default(GREETING)
+  isAgentActive  Boolean             @default(true)   // false = human took over
+  lastMessageAt  DateTime?
+  messageCount   Int                 @default(0)
+  summary        String?             @db.Text
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  // Relations
+  lead     Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@index([leadId])
+  @@index([leadId, channel])
+  @@index([state])
+  @@index([lastMessageAt])
+  @@map("conversations")
+}
+
+/// Individual message within a conversation
+model Message {
+  id                String           @id @default(cuid())
+  conversationId    String
+  direction         MessageDirection
+  sender            MessageSender
+  contentType       ContentType      @default(TEXT)
+  content           String           @db.Text
+  metadata          Json             @default("{}")   // Delivery status, template name, etc.
+  whatsappMessageId String?
+  createdAt         DateTime         @default(now())
+
+  // Relations
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+  @@index([conversationId, createdAt])
+  @@index([whatsappMessageId])
+  @@map("messages")
+}
+
+/// Request for a site visit
+model VisitRequest {
+  id              String             @id @default(cuid())
+  leadId          String
+  projectId       String
+  requestedSlot   DateTime?
+  status          VisitRequestStatus @default(PENDING_CONFIRMATION)
+  assignedToId    String?
+  confirmedAt     DateTime?
+  declinedReason  String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  // Relations
+  lead       Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  assignedTo User?    @relation("AssignedVisitRequests", fields: [assignedToId], references: [id], onDelete: SetNull)
+  visit      Visit?
+
+  @@index([leadId])
+  @@index([projectId])
+  @@index([status])
+  @@map("visit_requests")
+}
+
+/// Actual site visit record
+model Visit {
+  id              String      @id @default(cuid())
+  visitRequestId  String?     @unique
+  leadId          String
+  projectId       String
+  scheduledAt     DateTime
+  assignedToId    String?
+  status          VisitStatus @default(UPCOMING)
+  completedAt     DateTime?
+  completedById   String?
+  feedback        String?     @db.Text
+  isBillable      Boolean     @default(true)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  // Relations
+  visitRequest  VisitRequest?  @relation(fields: [visitRequestId], references: [id], onDelete: SetNull)
+  lead          Lead           @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  project       Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  assignedTo    User?          @relation("AssignedVisits", fields: [assignedToId], references: [id], onDelete: SetNull)
+  completedBy   User?          @relation("CompletedVisits", fields: [completedById], references: [id], onDelete: SetNull)
+  billingEvents BillingEvent[]
+
+  @@index([leadId])
+  @@index([projectId])
+  @@index([status])
+  @@index([scheduledAt])
+  @@map("visits")
+}
+
+/// Billable event — primarily visit fees
+model BillingEvent {
+  id        String             @id @default(cuid())
+  tenantId  String
+  visitId   String?
+  type      BillingEventType
+  amount    Float
+  currency  String             @default("INR")
+  status    BillingEventStatus @default(PENDING)
+  invoiceId String?
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+
+  // Relations
+  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  visit   Visit?   @relation(fields: [visitId], references: [id], onDelete: SetNull)
+  invoice Invoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@index([tenantId, status])
+  @@index([invoiceId])
+  @@map("billing_events")
+}
+
+/// Monthly invoice for a tenant
+model Invoice {
+  id                 String        @id @default(cuid())
+  tenantId           String
+  periodStart        DateTime
+  periodEnd          DateTime
+  subscriptionAmount Float         @default(0)
+  visitFeeTotal      Float         @default(0)
+  visitCount         Int           @default(0)
+  gstAmount          Float         @default(0)
+  totalAmount        Float         @default(0)
+  status             InvoiceStatus @default(DRAFT)
+  paidAt             DateTime?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  // Relations
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  billingEvents BillingEvent[]
+
+  @@index([tenantId])
+  @@index([tenantId, status])
+  @@index([periodStart, periodEnd])
+  @@map("invoices")
+}
+
+/// Knowledge base for AI to reference
+model KnowledgeItem {
+  id         String   @id @default(cuid())
+  projectId  String
+  category   String   // FAQ, PRICING, AMENITY, PAYMENT_PLAN, LOCATION, GENERAL
+  question   String   @db.Text
+  answer     String   @db.Text
+  isApproved Boolean  @default(false)
+  priority   Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  // Relations
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([projectId, category])
+  @@map("knowledge_items")
+}
+
+/// Raw webhook payloads for debugging & reprocessing
+model WebhookEvent {
+  id           String             @id @default(cuid())
+  tenantId     String?
+  source       String             // e.g., "meta_ads", "google_forms", "gupshup"
+  rawPayload   Json
+  status       WebhookEventStatus @default(RECEIVED)
+  processedAt  DateTime?
+  errorMessage String?
+  createdAt    DateTime           @default(now())
+
+  // Relations
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@index([source])
+  @@index([status])
+  @@index([createdAt])
+  @@map("webhook_events")
+}
+
+/// Audit trail for compliance & debugging
+model AuditLog {
+  id         String   @id @default(cuid())
+  tenantId   String?
+  userId     String?
+  action     String   // e.g., "LEAD_CREATED", "VISIT_COMPLETED"
+  entityType String   // e.g., "Lead", "Visit"
+  entityId   String
+  details    Json     @default("{}")
+  createdAt  DateTime @default(now())
+
+  // Relations
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@index([entityType, entityId])
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
+}

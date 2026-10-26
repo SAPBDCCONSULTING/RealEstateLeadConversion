@@ -1,0 +1,53 @@
+import { Controller, Get, Post, Patch, Param, Body, Query } from '@nestjs/common';
+import { ConversationService } from './conversation.service';
+
+@Controller('conversations')
+export class ConversationController {
+  constructor(private readonly conversationService: ConversationService) {}
+
+  @Post()
+  async findOrCreate(
+    @Body() body: { leadId: string; channel: string },
+  ) {
+    return this.conversationService.findOrCreate(body.leadId, body.channel as any);
+  }
+
+  @Get(':id')
+  async findOne(@Param('id') id: string) {
+    return this.conversationService.findById(id);
+  }
+
+  @Get(':id/messages')
+  async getMessages(
+    @Param('id') id: string,
+    @Query('limit') limit?: number,
+  ) {
+    return this.conversationService.getMessages(id, limit);
+  }
+
+  @Post(':id/messages')
+  async addMessage(
+    @Param('id') id: string,
+    @Body() body: {
+      direction: string;
+      sender: string;
+      contentType?: string;
+      content: string;
+      metadata?: Record<string, unknown>;
+    },
+  ) {
+    return this.conversationService.addMessage({
+      conversationId: id,
+      direction: body.direction as any,
+      sender: body.sender as any,
+      contentType: body.contentType as any,
+      content: body.content,
+      metadata: body.metadata,
+    });
+  }
+
+  @Patch(':id/handoff')
+  async handOff(@Param('id') id: string) {
+    return this.conversationService.handOff(id);
+  }
+}
