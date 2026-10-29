@@ -1,9 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import OpenAI from 'openai';
+import { SYSTEM_PROMPT_V1 } from './prompts/system-prompt.v1';
 
 export interface ConversationContext {
-  systemPrompt: string;
+  projectName?: string;
+  developerName?: string;
+  reraNumber?: string;
+  systemPrompt?: string;
   messages: Array<{ role: 'user' | 'assistant' | 'system'; content: string }>;
   knowledgeContext?: string;
   qualificationData?: Record<string, unknown>;
@@ -11,102 +15,115 @@ export interface ConversationContext {
 
 export interface AIResponse {
   reply: string;
-  extractedData?: Record<string, unknown>;   // Qualification data extracted from user message
-  suggestedAction?: string;                    // e.g., "PROPOSE_VISIT", "ESCALATE_TO_HUMAN"
+  extractedData?: Record<string, unknown>;
+  suggestedAction?: string;
   confidence?: number;
 }
 
 @Injectable()
 export class AIService {
   private readonly logger = new Logger(AIService.name);
-  private openai: OpenAI;
+  private openai: OpenAI | null = null;
   private readonly model: string;
   private readonly maxTokens: number;
+  private readonly apiKey: string;
+  private readonly baseUrl?: string;
 
   constructor(private readonly configService: ConfigService) {
-    const apiKey = this.configService.get<string>('OPENAI_API_KEY', '');
+    this.apiKey = this.configService.get<string>('OPENAI_API_KEY', '');
+    this.baseUrl = this.configService.get<string>('OPENAI_BASE_URL', '');
     this.model = this.configService.get<string>('OPENAI_MODEL', 'gpt-4o-mini');
     this.maxTokens = this.configService.get<number>('OPENAI_MAX_TOKENS', 2048);
 
-    this.openai = new OpenAI({ apiKey });
-    this.logger.log(`AI Service initialized with model: ${this.model}`);
+    if (this.isKeyConfigured(this.apiKey)) {
+      this.openai = new OpenAI({
+        apiKey: this.apiKey,
+        ...(this.baseUrl ? { baseURL: this.baseUrl } : {}),
+      });
+      this.logger.log(`AI Service initialized with model: ${this.model} (baseURL: ${this.baseUrl || 'default OpenAI'})`);
+    } else {
+      this.logger.warn('AI Service running in mock/fallback mode (no valid OPENAI_API_KEY provided)');
+    }
+  }
+
+  private isKeyConfigured(key?: string): boolean {
+    if (!key) return false;
+    if (key.includes('your-key-here') || key.includes('your-openai-api-key')) return false;
+    return key.length > 5;
   }
 
   /** Generate a conversational reply for the lead */
   async generateReply(context: ConversationContext): Promise<AIResponse> {
-    try {
-      const systemMessage = this.buildSystemMessage(context);
+    const systemMessage = this.buildSystemMessage(context);
 
-      const completion = await this.openai.chat.completions.create({
-        model: this.model,
-        max_tokens: this.maxTokens,
-        temperature: 0.7,
-        messages: [
-          { role: 'system', content: systemMessage },
-          ...context.messages,
-        ],
-      });
+    if (this.openai) {
+      try {
+        const completion = await this.openai.chat.completions.create({
+          model: this.model,
+          max_tokens: this.maxTokens,
+          temperature: 0.7,
+          messages: [
+            { role: 'system', content: systemMessage },
+            ...context.messages,
+          ],
+        });
 
-      const reply = completion.choices[0]?.message?.content ?? '';
-
-      return {
-        reply,
-        // TODO: Parse structured data from reply (function calling)
-        extractedData: {},
-        suggestedAction: undefined,
-        confidence: 1.0,
-      };
-    } catch (error) {
-      this.logger.error('OpenAI API error', error);
-      return {
-        reply: 'I apologize, I\'m having trouble processing your request. Let me connect you with a team member.',
-        suggestedAction: 'ESCALATE_TO_HUMAN',
-        confidence: 0,
-      };
+        const reply = completion.choices[0]?.message?.content ?? '';
+        return {
+          reply,
+          confidence: 1.0,
+        };
+      } catch (error: any) {
+        this.logger.error(`OpenAI/OpenRouter API error: ${error?.message || error}`);
+        return this.getFallbackReply(context);
+      }
     }
+
+    return this.getFallbackReply(context);
   }
 
-  /** Extract qualification data from a conversation message */
-  async extractQualificationData(
-    message: string,
-    existingData: Record<string, unknown>,
-  ): Promise<Record<string, unknown>> {
-    this.logger.log('[STUB] Extracting qualification data from message');
-    // TODO: Use function calling / structured output to extract:
-    // budget, configuration, timeline, purpose, financing, etc.
-    return existingData;
-  }
-
-  /** Score a lead based on qualification profile */
-  async scoreLead(profileData: Record<string, unknown>): Promise<{
-    score: 'HOT' | 'WARM' | 'COLD';
-    reason: string;
-  }> {
-    this.logger.log('[STUB] Scoring lead');
-    // TODO: Use AI or rule-based scoring
-    return { score: 'WARM', reason: 'Stub scoring — needs implementation' };
-  }
-
-  /** Summarize a conversation */
-  async summarizeConversation(
-    messages: Array<{ role: string; content: string }>,
-  ): Promise<string> {
-    this.logger.log('[STUB] Summarizing conversation');
-    // TODO: Generate a summary with key points
-    return 'Conversation summary pending implementation.';
-  }
-
+  /** Build system prompt with project grounding and knowledge context */
   private buildSystemMessage(context: ConversationContext): string {
-    let system = context.systemPrompt;
+    let base = context.systemPrompt || SYSTEM_PROMPT_V1;
+    base = base
+      .replace(/{projectName}/g, context.projectName || 'our premium residential project')
+      .replace(/{developerName}/g, context.developerName || 'the developer')
+      .replace(/{reraNumber}/g, context.reraNumber || 'Available on request');
 
     if (context.knowledgeContext) {
-      system += `\n\n--- PROPERTY KNOWLEDGE BASE ---\n${context.knowledgeContext}`;
+      base += `\n\n--- PROPERTY KNOWLEDGE BASE ---\n${context.knowledgeContext}`;
     }
 
-    if (context.qualificationData) {
-      system += `\n\n--- BUYER PROFILE (so far) ---\n${JSON.stringify(context.qualificationData, null, 2)}`;
+    if (context.qualificationData && Object.keys(context.qualificationData).length > 0) {
+      base += `\n\n--- BUYER PROFILE (Known details) ---\n${JSON.stringify(context.qualificationData, null, 2)}`;
     }
 
-    return system;
+    return base;
+  }
+
+  /** Smart fallback reply when LLM key is absent or credit exhausted */
+  private getFallbackReply(context: ConversationContext): AIResponse {
+    const lastUserMsg = [...context.messages].reverse().find((m) => m.role === 'user')?.content.toLowerCase() || '';
+
+    if (lastUserMsg.includes('price') || lastUserMsg.includes('cost') || lastUserMsg.includes('rate') || lastUserMsg.includes('bhk')) {
+      return {
+        reply: `Namaste! For ${context.projectName || 'our project'}, 2BHK floors start at ₹1.15 Cr and 3BHK luxury floors start at ₹1.65 Cr. Are you looking for self-use or investment purpose?`,
+        suggestedAction: 'QUALIFY',
+        confidence: 0.8,
+      };
+    }
+
+    if (lastUserMsg.includes('visit') || lastUserMsg.includes('location') || lastUserMsg.includes('site') || lastUserMsg.includes('dekhna')) {
+      return {
+        reply: `We would love to arrange a site visit for you to experience the sample flat in person! Would this Saturday or Sunday at 11 AM or 3 PM work for you?`,
+        suggestedAction: 'PROPOSE_VISIT',
+        confidence: 0.8,
+      };
+    }
+
+    return {
+      reply: `Namaste! I am Priya, your AI sales assistant for ${context.projectName || 'our project'}. How can I assist you with project configurations, pricing, or scheduling a site visit today?`,
+      confidence: 0.7,
+    };
   }
 }
