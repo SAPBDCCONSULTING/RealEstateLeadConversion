@@ -5,7 +5,8 @@ import { PrismaService } from '../database/prisma.service';
 import { LeadService } from './lead.service';
 import { ConversationService } from '../conversation/conversation.service';
 import { ConversationEngineService } from '../conversation/conversation-engine.service';
-import { WhatsAppInboundMessage } from '../whatsapp/whatsapp.service';
+import { VisitService } from '../visit/visit.service';
+import { WhatsAppService, WhatsAppInboundMessage } from '../whatsapp/whatsapp.service';
 import { ConversationChannel, MessageDirection, MessageSender, ContentType, LeadSource } from '@prisma/client';
 
 export interface InboundJobData {
@@ -22,15 +23,53 @@ export class LeadProcessor extends WorkerHost {
     private readonly leadService: LeadService,
     private readonly conversationService: ConversationService,
     private readonly conversationEngineService: ConversationEngineService,
+    private readonly visitService: VisitService,
+    private readonly whatsAppService: WhatsAppService,
   ) {
     super();
   }
 
   async process(job: Job<InboundJobData>): Promise<any> {
     const { inboundMessage, webhookEventId } = job.data;
-    this.logger.log(`Processing inbound lead message from ${inboundMessage.from}: "${inboundMessage.text}"`);
+    const rawText = (inboundMessage.text || '').trim();
+    this.logger.log(`Processing inbound WhatsApp message from ${inboundMessage.from}: "${rawText}"`);
 
-    // 1. Resolve Tenant
+    // 1. Salesperson Action Command Check (CONFIRM / DECLINE via WhatsApp text)
+    const upperText = rawText.toUpperCase();
+    if (upperText.startsWith('CONFIRM ') || upperText.startsWith('DECLINE ')) {
+      const parts = rawText.split(/\s+/);
+      const action = parts[0].toUpperCase();
+      const targetRequestId = parts[1];
+
+      if (targetRequestId) {
+        if (action === 'CONFIRM') {
+          try {
+            await this.visitService.confirmVisitRequest(targetRequestId);
+            await this.whatsAppService.sendText(
+              inboundMessage.from,
+              `✅ Site visit request (${targetRequestId}) confirmed. The buyer has been notified with property directions.`,
+            );
+            return { action: 'confirmed', targetRequestId };
+          } catch (err: any) {
+            this.logger.error(`Failed to confirm visit via text: ${err?.message}`);
+          }
+        } else if (action === 'DECLINE') {
+          try {
+            const reason = parts.slice(2).join(' ') || 'Salesperson unavailable';
+            await this.visitService.declineVisitRequest(targetRequestId, reason);
+            await this.whatsAppService.sendText(
+              inboundMessage.from,
+              `❌ Site visit request (${targetRequestId}) marked declined.`,
+            );
+            return { action: 'declined', targetRequestId };
+          } catch (err: any) {
+            this.logger.error(`Failed to decline visit via text: ${err?.message}`);
+          }
+        }
+      }
+    }
+
+    // 2. Resolve Tenant
     let tenantId = inboundMessage.tenantId;
     if (!tenantId) {
       const tenant = await this.prisma.tenant.findFirst();
@@ -40,14 +79,14 @@ export class LeadProcessor extends WorkerHost {
       tenantId = tenant.id;
     }
 
-    // 2. Resolve Project
+    // 3. Resolve Project
     let projectId = inboundMessage.projectId;
     if (!projectId) {
       const project = await this.prisma.project.findFirst({ where: { tenantId } });
       projectId = project?.id;
     }
 
-    // 3. Deduplicate / Upsert Contact
+    // 4. Deduplicate / Upsert Contact
     const contact = await this.prisma.contact.upsert({
       where: {
         tenantId_phone: { tenantId, phone: inboundMessage.from },
@@ -63,7 +102,7 @@ export class LeadProcessor extends WorkerHost {
       },
     });
 
-    // 4. Find or Create Active Lead
+    // 5. Find or Create Active Lead
     let lead = await this.prisma.lead.findFirst({
       where: {
         tenantId,
@@ -84,21 +123,21 @@ export class LeadProcessor extends WorkerHost {
       this.logger.log(`Created new lead ${lead.id} for contact ${contact.phone}`);
     }
 
-    // 5. Find or Create Conversation
+    // 6. Find or Create Conversation
     const conversation = await this.conversationService.findOrCreate(lead.id, ConversationChannel.WHATSAPP);
 
-    // 6. Record Inbound Message
+    // 7. Record Inbound Message
     await this.conversationService.addMessage({
       conversationId: conversation.id,
       direction: MessageDirection.INBOUND,
       sender: MessageSender.BUYER,
       contentType: ContentType.TEXT,
-      content: inboundMessage.text || '',
+      content: rawText,
       whatsappMessageId: inboundMessage.messageId,
       metadata: { raw: inboundMessage.rawPayload },
     });
 
-    // 7. Update Webhook Event Status
+    // 8. Update Webhook Event Status
     if (webhookEventId) {
       await this.prisma.webhookEvent.update({
         where: { id: webhookEventId },
@@ -106,11 +145,11 @@ export class LeadProcessor extends WorkerHost {
       }).catch((e) => this.logger.warn(`Could not update webhookEvent ${webhookEventId}: ${e?.message}`));
     }
 
-    // 8. Trigger Conversation Engine State Machine
+    // 9. Trigger Conversation Engine State Machine
     await this.conversationEngineService.processIncomingMessage({
       leadId: lead.id,
       conversationId: conversation.id,
-      inboundText: inboundMessage.text || '',
+      inboundText: rawText,
       senderPhone: inboundMessage.from,
     });
 

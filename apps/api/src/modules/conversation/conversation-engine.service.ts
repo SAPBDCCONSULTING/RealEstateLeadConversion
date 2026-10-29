@@ -1,11 +1,13 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { PrismaService } from '../database/prisma.service';
 import { AIService } from '../ai/ai.service';
 import { KnowledgeService } from '../knowledge/knowledge.service';
 import { ConversationService } from './conversation.service';
-import { ConversationState, MessageDirection, MessageSender, ContentType } from '@prisma/client';
+import { QualificationService } from '../qualification/qualification.service';
+import { VisitService } from '../visit/visit.service';
+import { ConversationState, MessageDirection, MessageSender, ContentType, VisitRequestStatus } from '@prisma/client';
 
 @Injectable()
 export class ConversationEngineService {
@@ -16,6 +18,9 @@ export class ConversationEngineService {
     private readonly aiService: AIService,
     private readonly knowledgeService: KnowledgeService,
     private readonly conversationService: ConversationService,
+    private readonly qualificationService: QualificationService,
+    @Inject(forwardRef(() => VisitService))
+    private readonly visitService: VisitService,
     @InjectQueue('whatsapp-outbound') private readonly outboundQueue: Queue,
   ) {}
 
@@ -84,7 +89,7 @@ export class ConversationEngineService {
     }
 
     // 5. Build Conversation History Context
-    const pastMessages = await this.conversationService.getMessages(conversationId, 8);
+    const pastMessages = await this.conversationService.getMessages(conversationId, 10);
     const history = pastMessages
       .reverse()
       .map((m) => ({
@@ -92,24 +97,55 @@ export class ConversationEngineService {
         content: m.content,
       }));
 
-    // 6. State Machine: Advance State
+    // 6. Qualification Engine: Extract structured profile and score lead
+    const qualResult = await this.qualificationService.extractAndScoreFromConversation({
+      leadId,
+      messages: history,
+    });
+
+    // 7. State Machine: Advance State
     const nextState = this.determineNextState(conversation.state, lower);
     if (nextState !== conversation.state) {
       await this.conversationService.updateState(conversationId, nextState);
     }
 
-    // 7. Generate AI Reply
+    // 8. Site Visit Intent Detection & Triggering (Sprint 2)
+    let visitBookedNotice = '';
+    if (this.isVisitBookingIntent(lower) && projectId) {
+      const existingPending = await this.prisma.visitRequest.findFirst({
+        where: { leadId, status: VisitRequestStatus.PENDING_CONFIRMATION },
+      });
+
+      if (!existingPending) {
+        try {
+          const req = await this.visitService.createVisitRequest({
+            leadId,
+            projectId,
+          });
+          visitBookedNotice = `\n\n[SYSTEM NOTICE: A site visit request (ID: ${req.id}) has been created and sent to our on-ground team. Reassure the buyer that their request is logged and confirmation details will arrive shortly.]`;
+          this.logger.log(`Automatically triggered site visit request ${req.id} for lead ${leadId}`);
+        } catch (err: any) {
+          this.logger.warn(`Could not trigger visit request: ${err?.message}`);
+        }
+      }
+    }
+
+    // 9. Mandatory AI Disclosure (First message check)
+    const isFirstMessage = conversation.messageCount <= 1;
+
+    // 10. Generate AI Reply
     const project = conversation.lead.project;
     const aiResponse = await this.aiService.generateReply({
       projectName: project?.name || 'our luxury residential community',
       developerName: project?.tenant?.name || 'the developer',
       reraNumber: project?.reraId || undefined,
-      knowledgeContext,
-      qualificationData: (conversation.lead.qualificationProfile?.rawData as any) || undefined,
+      isFirstMessage,
+      knowledgeContext: knowledgeContext + visitBookedNotice,
+      qualificationData: (qualResult?.profile?.rawData as any) || undefined,
       messages: history,
     });
 
-    // 8. Dispatch Outbound Reply
+    // 11. Dispatch Outbound Reply
     await this.dispatchReply(conversationId, senderPhone, aiResponse.reply);
   }
 
@@ -152,8 +188,18 @@ export class ConversationEngineService {
     return triggers.some((t) => text.includes(t));
   }
 
+  private isVisitBookingIntent(text: string): boolean {
+    const triggers = [
+      'site visit', 'schedule visit', 'confirm visit', 'tomorrow works', 'saturday 11', 'sunday 11',
+      'i want to visit', 'can i visit', 'visit this week', 'book slot', 'slot confirm', 'book visit',
+      'schedule a visit', 'book a site visit', 'schedule a site visit', 'visit tomorrow'
+    ];
+    if (triggers.some((t) => text.includes(t))) return true;
+    return /(schedule|book|plan|request).*(visit|slot)/i.test(text);
+  }
+
   private determineNextState(currentState: ConversationState, text: string): ConversationState {
-    if (text.includes('visit') || text.includes('dekhna') || text.includes('saturday') || text.includes('sunday') || text.includes('slot')) {
+    if (this.isVisitBookingIntent(text) || text.includes('visit') || text.includes('dekhna') || text.includes('slot')) {
       return ConversationState.VISIT_PROPOSAL;
     }
 
