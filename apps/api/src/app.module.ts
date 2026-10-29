@@ -12,6 +12,7 @@ import { WhatsAppModule } from './modules/whatsapp/whatsapp.module';
 import { AIModule } from './modules/ai/ai.module';
 import { BillingModule } from './modules/billing/billing.module';
 import { WebhookModule } from './modules/webhook/webhook.module';
+import { FollowupModule } from './modules/followup/followup.module';
 
 @Module({
   imports: [
@@ -39,6 +40,7 @@ import { WebhookModule } from './modules/webhook/webhook.module';
     AIModule,
     BillingModule,
     WebhookModule,
+    FollowupModule,
   ],
 })
 export class AppModule {}

@@ -4,7 +4,14 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { PrismaService } from '../database/prisma.service';
 import { WhatsAppService } from '../whatsapp/whatsapp.service';
-import { VisitRequestStatus, VisitStatus, LeadStatus, UserRole } from '@prisma/client';
+import {
+  VisitRequestStatus,
+  VisitStatus,
+  LeadStatus,
+  UserRole,
+  BillingEventType,
+  BillingEventStatus,
+} from '@prisma/client';
 
 @Injectable()
 export class VisitService {
@@ -222,6 +229,9 @@ export class VisitService {
 
     await this.whatsAppService.sendText(request.lead.contact.phone, buyerMessage);
 
+    // 5. Schedule Reminders (T-24h, T-2h, and T+2h post check)
+    await this.scheduleVisitReminders(visit.id, scheduledAt);
+
     this.logger.log(`VisitRequest ${requestId} CONFIRMED! Visit ${visit.id} created.`);
     return { success: true, visit, request };
   }
@@ -257,6 +267,284 @@ export class VisitService {
 
     await this.whatsAppService.sendText(request.lead.contact.phone, buyerMessage);
     return { success: true, status: 'declined' };
+  }
+
+  /**
+   * Schedule automated visit reminders & post-visit check
+   */
+  async scheduleVisitReminders(visitId: string, scheduledAt: Date) {
+    const scheduledTime = scheduledAt.getTime();
+    const now = Date.now();
+
+    // Fast test overrides from environment if present
+    const test24hSec = this.configService.get<number>('VISIT_REMINDER_24H_SECONDS');
+    const test2hSec = this.configService.get<number>('VISIT_REMINDER_2H_SECONDS');
+    const testPostCheckSec = this.configService.get<number>('VISIT_POST_CHECK_SECONDS');
+
+    // 1. T-24h Reminder
+    const msUntil24h = scheduledTime - 24 * 60 * 60 * 1000 - now;
+    const delay24h = test24hSec ? test24hSec * 1000 : msUntil24h;
+    if (delay24h > 0) {
+      await this.visitQueue.add(
+        'visit-reminder-24h',
+        { visitId },
+        { jobId: `visit_${visitId}_reminder_24h`, delay: delay24h, removeOnComplete: true },
+      );
+      this.logger.log(`Scheduled T-24h reminder for visit ${visitId} in ${delay24h / 1000}s`);
+    }
+
+    // 2. T-2h Reminder
+    const msUntil2h = scheduledTime - 2 * 60 * 60 * 1000 - now;
+    const delay2h = test2hSec ? test2hSec * 1000 : msUntil2h;
+    if (delay2h > 0) {
+      await this.visitQueue.add(
+        'visit-reminder-2h',
+        { visitId },
+        { jobId: `visit_${visitId}_reminder_2h`, delay: delay2h, removeOnComplete: true },
+      );
+      this.logger.log(`Scheduled T-2h reminder for visit ${visitId} in ${delay2h / 1000}s`);
+    }
+
+    // 3. T+2h Post-Visit Status Check
+    const msPostVisit = scheduledTime + 2 * 60 * 60 * 1000 - now;
+    const delayPost = testPostCheckSec ? testPostCheckSec * 1000 : Math.max(msPostVisit, 2000);
+    await this.visitQueue.add(
+      'visit-post-check',
+      { visitId },
+      { jobId: `visit_${visitId}_post_check`, delay: delayPost, removeOnComplete: true },
+    );
+    this.logger.log(`Scheduled post-visit check for visit ${visitId} in ${delayPost / 1000}s`);
+  }
+
+  /**
+   * Cancel all pending reminder jobs for a visit
+   */
+  async cancelVisitReminders(visitId: string) {
+    try {
+      const job24 = await this.visitQueue.getJob(`visit_${visitId}_reminder_24h`);
+      if (job24) await job24.remove();
+
+      const job2 = await this.visitQueue.getJob(`visit_${visitId}_reminder_2h`);
+      if (job2) await job2.remove();
+
+      const jobPost = await this.visitQueue.getJob(`visit_${visitId}_post_check`);
+      if (jobPost) await jobPost.remove();
+
+      this.logger.log(`Cancelled reminder jobs for visit ${visitId}`);
+    } catch (err: any) {
+      this.logger.warn(`Could not cancel visit reminders: ${err?.message}`);
+    }
+  }
+
+  /**
+   * Send T-24h or T-2h reminder
+   */
+  async sendVisitReminder(visitId: string, type: '24h' | '2h') {
+    const visit = await this.prisma.visit.findUnique({
+      where: { id: visitId },
+      include: {
+        lead: { include: { contact: true } },
+        project: true,
+        assignedTo: true,
+      },
+    });
+
+    if (!visit || visit.status === VisitStatus.CANCELLED || visit.status === VisitStatus.COMPLETED) {
+      this.logger.log(`Visit ${visitId} is no longer active. Skipping ${type} reminder.`);
+      return;
+    }
+
+    const buyerName = visit.lead.contact.name || 'there';
+    const buyerPhone = visit.lead.contact.phone;
+    const projectName = visit.project.name;
+    const repName = visit.assignedTo?.name || 'our property executive';
+    const repPhone = visit.assignedTo?.phone || 'our site helpline';
+    const location = visit.project.location || 'Site Office';
+    const mapsLink = `https://maps.google.com/?q=${encodeURIComponent(`${visit.project.name} ${visit.project.city || ''}`)}`;
+    const formattedTime = visit.scheduledAt.toLocaleString('en-IN', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
+    if (type === '24h') {
+      const msg = [
+        `📅 *Site Visit Reminder (Tomorrow)*`,
+        `Namaste ${buyerName}! This is a friendly reminder for your scheduled visit to *${projectName}* tomorrow at *${formattedTime}*.`,
+        ``,
+        `📍 *Location*: ${location}`,
+        `👤 *Host*: ${repName} (${repPhone})`,
+        ``,
+        `If you need to adjust the time, just reply to this message!`,
+      ].join('\n');
+
+      await this.whatsAppService.sendText(buyerPhone, msg);
+      await this.prisma.visit.update({
+        where: { id: visitId },
+        data: { status: VisitStatus.REMINDER_SENT },
+      });
+      this.logger.log(`T-24h reminder sent for visit ${visitId} to ${buyerPhone}`);
+    } else if (type === '2h') {
+      // Message to Buyer
+      const buyerMsg = [
+        `🚗 *Your Site Visit is in 2 Hours!*`,
+        `We are looking forward to welcoming you at *${projectName}*!`,
+        ``,
+        `📍 *Address*: ${location}`,
+        `🗺️ *Google Maps*: ${mapsLink}`,
+        `👤 *On-Site Contact*: ${repName} (${repPhone})`,
+        ``,
+        `Have a pleasant journey!`,
+      ].join('\n');
+
+      await this.whatsAppService.sendText(buyerPhone, buyerMsg);
+
+      // Alert to Salesperson
+      if (visit.assignedTo?.phone) {
+        const salesAlert = [
+          `🔔 *BUYER VISITING IN 2 HOURS*`,
+          `Lead: *${buyerName}* (${buyerPhone})`,
+          `Project: *${projectName}*`,
+          `Time: *${formattedTime}*`,
+          `Please ensure reception is ready to receive them.`,
+        ].join('\n');
+        await this.whatsAppService.sendText(visit.assignedTo.phone, salesAlert);
+      }
+      this.logger.log(`T-2h reminder sent for visit ${visitId}`);
+    }
+  }
+
+  /**
+   * Post-visit check: prompt salesperson to mark COMPLETED or NO_SHOW
+   */
+  async sendPostVisitCheck(visitId: string) {
+    const visit = await this.prisma.visit.findUnique({
+      where: { id: visitId },
+      include: {
+        lead: { include: { contact: true } },
+        project: true,
+        assignedTo: true,
+      },
+    });
+
+    if (!visit || visit.status === VisitStatus.COMPLETED || visit.status === VisitStatus.CANCELLED || visit.status === VisitStatus.NO_SHOW) {
+      return; // Already resolved
+    }
+
+    if (visit.assignedTo?.phone) {
+      const checkPrompt = [
+        `📋 *SITE VISIT STATUS UPDATE*`,
+        `Did the site visit with *${visit.lead.contact.name || 'Buyer'}* (${visit.lead.contact.phone}) for *${visit.project.name}* take place today?`,
+        ``,
+        `👉 Reply *COMPLETED ${visit.id}* if the visit happened`,
+        `👉 Reply *NOSHOW ${visit.id}* if the buyer did not attend`,
+      ].join('\n');
+
+      await this.whatsAppService.sendText(visit.assignedTo.phone, checkPrompt);
+      this.logger.log(`Sent post-visit check prompt to salesperson for visit ${visitId}`);
+    }
+  }
+
+  /**
+   * Mark visit as COMPLETED by salesperson
+   */
+  async markVisitCompleted(visitId: string, completedById?: string, feedback?: string) {
+    const visit = await this.prisma.visit.findUnique({
+      where: { id: visitId },
+      include: {
+        lead: { include: { contact: true } },
+        project: true,
+        assignedTo: true,
+      },
+    });
+
+    if (!visit) throw new Error(`Visit ${visitId} not found`);
+
+    // 1. Update Visit
+    await this.prisma.visit.update({
+      where: { id: visitId },
+      data: {
+        status: VisitStatus.COMPLETED,
+        completedAt: new Date(),
+        completedById: completedById || visit.assignedToId,
+        feedback: feedback || 'Visit successfully completed',
+      },
+    });
+
+    // 2. Update Lead Status
+    await this.prisma.lead.update({
+      where: { id: visit.leadId },
+      data: { status: LeadStatus.VISIT_COMPLETED },
+    });
+
+    // 3. Create Billable Event
+    if (visit.isBillable) {
+      await this.prisma.billingEvent.create({
+        data: {
+          tenantId: visit.project.tenantId,
+          visitId: visit.id,
+          type: BillingEventType.VISIT_FEE,
+          amount: 500, // standard billable visit fee
+          currency: 'INR',
+          status: BillingEventStatus.PENDING,
+        },
+      });
+      this.logger.log(`Created billable event for visit ${visitId}`);
+    }
+
+    // 4. Send Thank-You WhatsApp to Buyer
+    const thankYou = [
+      `🙏 *Thank You for Visiting ${visit.project.name}!*`,
+      `We hope you had a great experience viewing our property today.`,
+      `Our sales consultant *${visit.assignedTo?.name || 'our team'}* will share the comprehensive payment schedule and floor plans with you shortly.`,
+      `Feel free to reach out anytime if you have any questions!`,
+    ].join('\n');
+
+    await this.whatsAppService.sendText(visit.lead.contact.phone, thankYou);
+    this.logger.log(`Visit ${visitId} marked COMPLETED.`);
+
+    return { success: true, visitId, status: 'COMPLETED' };
+  }
+
+  /**
+   * Mark visit as NO_SHOW and trigger rebooking recovery
+   */
+  async markVisitNoShow(visitId: string, reason?: string) {
+    const visit = await this.prisma.visit.findUnique({
+      where: { id: visitId },
+      include: {
+        lead: { include: { contact: true } },
+        project: true,
+        assignedTo: true,
+      },
+    });
+
+    if (!visit) throw new Error(`Visit ${visitId} not found`);
+
+    // 1. Update Visit
+    await this.prisma.visit.update({
+      where: { id: visitId },
+      data: {
+        status: VisitStatus.NO_SHOW,
+        feedback: reason || 'Buyer did not attend scheduled visit',
+      },
+    });
+
+    // 2. Automated Recovery WhatsApp to Buyer
+    const recoveryMsg = [
+      `Namaste ${visit.lead.contact.name || ''}!`,
+      `We missed you today for your scheduled tour of *${visit.project.name}*!`,
+      `We understand that unexpected plans or commitments come up.`,
+      ``,
+      `Would you like to reschedule for this coming weekend? Simply reply with your preferred day or time and we will gladly arrange it for you.`,
+    ].join('\n');
+
+    await this.whatsAppService.sendText(visit.lead.contact.phone, recoveryMsg);
+    this.logger.log(`Visit ${visitId} marked NO_SHOW. Automated rebooking message sent.`);
+
+    return { success: true, visitId, status: 'NO_SHOW' };
   }
 
   /**

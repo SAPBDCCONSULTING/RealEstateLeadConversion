@@ -93,6 +93,28 @@ export class VisitController {
   }
 
   /**
+   * Mark a visit completed
+   */
+  @Post(':id/complete')
+  async completeVisit(
+    @Param('id') id: string,
+    @Body() body: { completedById?: string; feedback?: string },
+  ) {
+    return this.visitService.markVisitCompleted(id, body?.completedById, body?.feedback);
+  }
+
+  /**
+   * Mark a visit no-show
+   */
+  @Post(':id/no-show')
+  async noShowVisit(
+    @Param('id') id: string,
+    @Body() body: { reason?: string },
+  ) {
+    return this.visitService.markVisitNoShow(id, body?.reason);
+  }
+
+  /**
    * List visits
    */
   @Get()

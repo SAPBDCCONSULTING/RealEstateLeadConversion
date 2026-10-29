@@ -7,7 +7,18 @@ import { KnowledgeService } from '../knowledge/knowledge.service';
 import { ConversationService } from './conversation.service';
 import { QualificationService } from '../qualification/qualification.service';
 import { VisitService } from '../visit/visit.service';
-import { ConversationState, MessageDirection, MessageSender, ContentType, VisitRequestStatus } from '@prisma/client';
+import { WhatsAppService } from '../whatsapp/whatsapp.service';
+import { FollowupService } from '../followup/followup.service';
+import {
+  ConversationState,
+  MessageDirection,
+  MessageSender,
+  ContentType,
+  VisitRequestStatus,
+  VisitStatus,
+  LeadStatus,
+  UserRole,
+} from '@prisma/client';
 
 @Injectable()
 export class ConversationEngineService {
@@ -19,8 +30,11 @@ export class ConversationEngineService {
     private readonly knowledgeService: KnowledgeService,
     private readonly conversationService: ConversationService,
     private readonly qualificationService: QualificationService,
+    private readonly whatsAppService: WhatsAppService,
     @Inject(forwardRef(() => VisitService))
     private readonly visitService: VisitService,
+    @Inject(forwardRef(() => FollowupService))
+    private readonly followupService: FollowupService,
     @InjectQueue('whatsapp-outbound') private readonly outboundQueue: Queue,
   ) {}
 
@@ -42,6 +56,7 @@ export class ConversationEngineService {
           include: {
             project: { include: { tenant: true } },
             contact: true,
+            assignedTo: true,
             qualificationProfile: true,
           },
         },
@@ -59,24 +74,63 @@ export class ConversationEngineService {
       return;
     }
 
+    // Cancel any pending follow-up nudges since buyer replied
+    await this.followupService.cancelFollowUps(conversationId);
+
     const lower = inboundText.trim().toLowerCase();
 
-    // 2. Guardrail: Opt-Out / DND Handling
+    // 2. Guardrail: Opt-Out / DND Handling (FR-5.3)
     if (this.isOptOutIntent(lower)) {
-      this.logger.log(`Opt-out detected from ${senderPhone}. Closing conversation.`);
+      this.logger.log(`Opt-out detected from ${senderPhone}. Closing conversation & cancelling jobs.`);
       await this.conversationService.updateState(conversationId, ConversationState.CLOSED);
+      await this.prisma.lead.update({
+        where: { id: leadId },
+        data: { status: LeadStatus.LOST },
+      });
+
+      // Cancel any active visit reminders
+      const activeVisit = await this.prisma.visit.findFirst({
+        where: { leadId, status: { in: [VisitStatus.UPCOMING, VisitStatus.REMINDER_SENT] } },
+      });
+      if (activeVisit) {
+        await this.visitService.cancelVisitReminders(activeVisit.id);
+      }
 
       const optOutReply = 'You have been unsubscribed from updates. If you ever wish to reconnect, simply send us a message anytime. Thank you!';
       await this.dispatchReply(conversationId, senderPhone, optOutReply);
       return;
     }
 
-    // 3. Guardrail: Human Escalation Request
+    // 3. Guardrail: Auto-Escalation & Human Request (FR-6.6)
     if (this.isEscalationIntent(lower)) {
       this.logger.log(`Escalation to human requested by ${senderPhone}.`);
       await this.conversationService.handOff(conversationId);
 
-      const escalationReply = "I understand. I am connecting you with our dedicated property consultant right away. They will reach out to you shortly to assist you personally.";
+      // Alert Salesperson via WhatsApp
+      const rep = conversation.lead.assignedTo || await this.prisma.user.findFirst({
+        where: {
+          tenantId: conversation.lead.tenantId,
+          role: { in: [UserRole.SALES_EXECUTIVE, UserRole.SALES_MANAGER] },
+          isActive: true,
+        },
+      });
+
+      if (rep?.phone) {
+        const buyerName = conversation.lead.contact.name || 'Buyer';
+        const qual = conversation.lead.qualificationProfile;
+        const alertMsg = [
+          `🚨 *URGENT LEAD ESCALATION*`,
+          `Lead: *${buyerName}* (${senderPhone})`,
+          `Project: *${conversation.lead.project?.name || 'General Inquiry'}*`,
+          `Score: ${qual?.score || 'WARM'} (Budget: ${qual?.budget || 'N/A'}, Config: ${qual?.configuration || 'N/A'})`,
+          `Trigger Message: "${inboundText}"`,
+          ``,
+          `👉 Reply *TAKEOVER ${senderPhone}* to pause the AI and take over direct chatting.`,
+        ].join('\n');
+        await this.whatsAppService.sendText(rep.phone, alertMsg);
+      }
+
+      const escalationReply = "I understand. I have notified our dedicated property consultant right away. They will reach out to you shortly to assist you personally.";
       await this.dispatchReply(conversationId, senderPhone, escalationReply);
       return;
     }
@@ -147,6 +201,14 @@ export class ConversationEngineService {
 
     // 11. Dispatch Outbound Reply
     await this.dispatchReply(conversationId, senderPhone, aiResponse.reply);
+
+    // 12. Schedule Automated Follow-up Nudge for Silent Buyer (FR-5.1)
+    await this.followupService.scheduleFollowUp({
+      conversationId,
+      leadId,
+      phone: senderPhone,
+      step: 1,
+    });
   }
 
   /**

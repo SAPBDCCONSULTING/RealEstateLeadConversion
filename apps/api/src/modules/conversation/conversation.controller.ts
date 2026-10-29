@@ -50,4 +50,9 @@ export class ConversationController {
   async handOff(@Param('id') id: string) {
     return this.conversationService.handOff(id);
   }
+
+  @Patch(':id/resume')
+  async resume(@Param('id') id: string) {
+    return this.conversationService.resume(id);
+  }
 }

@@ -34,36 +34,105 @@ export class LeadProcessor extends WorkerHost {
     const rawText = (inboundMessage.text || '').trim();
     this.logger.log(`Processing inbound WhatsApp message from ${inboundMessage.from}: "${rawText}"`);
 
-    // 1. Salesperson Action Command Check (CONFIRM / DECLINE via WhatsApp text)
+    // 1. Salesperson Action Command Check (CONFIRM / DECLINE / TAKEOVER / RESUME / COMPLETED / NOSHOW)
     const upperText = rawText.toUpperCase();
-    if (upperText.startsWith('CONFIRM ') || upperText.startsWith('DECLINE ')) {
+    if (
+      upperText.startsWith('CONFIRM ') ||
+      upperText.startsWith('DECLINE ') ||
+      upperText.startsWith('TAKEOVER ') ||
+      upperText.startsWith('PAUSE ') ||
+      upperText.startsWith('RESUME ') ||
+      upperText.startsWith('COMPLETED ') ||
+      upperText.startsWith('NOSHOW ')
+    ) {
       const parts = rawText.split(/\s+/);
       const action = parts[0].toUpperCase();
-      const targetRequestId = parts[1];
+      const targetParam = parts[1];
 
-      if (targetRequestId) {
+      if (targetParam) {
         if (action === 'CONFIRM') {
           try {
-            await this.visitService.confirmVisitRequest(targetRequestId);
+            await this.visitService.confirmVisitRequest(targetParam);
             await this.whatsAppService.sendText(
               inboundMessage.from,
-              `✅ Site visit request (${targetRequestId}) confirmed. The buyer has been notified with property directions.`,
+              `✅ Site visit request (${targetParam}) confirmed. The buyer has been notified with property directions.`,
             );
-            return { action: 'confirmed', targetRequestId };
+            return { action: 'confirmed', targetRequestId: targetParam };
           } catch (err: any) {
             this.logger.error(`Failed to confirm visit via text: ${err?.message}`);
           }
         } else if (action === 'DECLINE') {
           try {
             const reason = parts.slice(2).join(' ') || 'Salesperson unavailable';
-            await this.visitService.declineVisitRequest(targetRequestId, reason);
+            await this.visitService.declineVisitRequest(targetParam, reason);
             await this.whatsAppService.sendText(
               inboundMessage.from,
-              `❌ Site visit request (${targetRequestId}) marked declined.`,
+              `❌ Site visit request (${targetParam}) marked declined.`,
             );
-            return { action: 'declined', targetRequestId };
+            return { action: 'declined', targetRequestId: targetParam };
           } catch (err: any) {
             this.logger.error(`Failed to decline visit via text: ${err?.message}`);
+          }
+        } else if (action === 'TAKEOVER' || action === 'PAUSE') {
+          try {
+            const conv = await this.conversationService.findByLeadPhone(targetParam);
+            if (conv) {
+              await this.conversationService.handOff(conv.id);
+              await this.whatsAppService.sendText(
+                inboundMessage.from,
+                `🤖 AI agent paused for ${conv.lead.contact.name || targetParam} (${targetParam}). You are now chatting directly. Reply "RESUME ${targetParam}" to re-enable AI.`,
+              );
+              return { action: 'takeover', targetPhone: targetParam };
+            } else {
+              await this.whatsAppService.sendText(
+                inboundMessage.from,
+                `⚠️ No active lead found with phone: ${targetParam}`,
+              );
+            }
+          } catch (err: any) {
+            this.logger.error(`Failed to take over conversation: ${err?.message}`);
+          }
+        } else if (action === 'RESUME') {
+          try {
+            const conv = await this.conversationService.findByLeadPhone(targetParam);
+            if (conv) {
+              await this.conversationService.resume(conv.id);
+              await this.whatsAppService.sendText(
+                inboundMessage.from,
+                `🤖 AI agent resumed for ${conv.lead.contact.name || targetParam} (${targetParam}). Automated replies are active.`,
+              );
+              return { action: 'resume', targetPhone: targetParam };
+            } else {
+              await this.whatsAppService.sendText(
+                inboundMessage.from,
+                `⚠️ No active lead found with phone: ${targetParam}`,
+              );
+            }
+          } catch (err: any) {
+            this.logger.error(`Failed to resume conversation: ${err?.message}`);
+          }
+        } else if (action === 'COMPLETED') {
+          try {
+            await this.visitService.markVisitCompleted(targetParam);
+            await this.whatsAppService.sendText(
+              inboundMessage.from,
+              `✅ Visit (${targetParam}) marked COMPLETED. Thank-you note sent to buyer and billing event recorded.`,
+            );
+            return { action: 'visit_completed', visitId: targetParam };
+          } catch (err: any) {
+            this.logger.error(`Failed to mark visit completed: ${err?.message}`);
+          }
+        } else if (action === 'NOSHOW') {
+          try {
+            const reason = parts.slice(2).join(' ') || 'Buyer did not attend';
+            await this.visitService.markVisitNoShow(targetParam, reason);
+            await this.whatsAppService.sendText(
+              inboundMessage.from,
+              `⚠️ Visit (${targetParam}) marked NO_SHOW. Automated rebooking message sent to buyer.`,
+            );
+            return { action: 'visit_noshow', visitId: targetParam };
+          } catch (err: any) {
+            this.logger.error(`Failed to mark visit no-show: ${err?.message}`);
           }
         }
       }

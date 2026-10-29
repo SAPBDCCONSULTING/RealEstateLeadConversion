@@ -94,6 +94,38 @@ export class ConversationService {
     });
   }
 
+  /** Resume conversation with AI agent */
+  async resume(id: string) {
+    return this.prisma.conversation.update({
+      where: { id },
+      data: {
+        isAgentActive: true,
+        state: ConversationState.ACTIVE,
+      },
+    });
+  }
+
+  /** Find active conversation by lead contact phone */
+  async findByLeadPhone(phone: string) {
+    return this.prisma.conversation.findFirst({
+      where: {
+        lead: {
+          contact: { phone },
+        },
+      },
+      include: {
+        lead: {
+          include: {
+            contact: true,
+            project: true,
+            assignedTo: true,
+          },
+        },
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+  }
+
   /** Get messages for a conversation */
   async getMessages(conversationId: string, limit = 50) {
     return this.prisma.message.findMany({
