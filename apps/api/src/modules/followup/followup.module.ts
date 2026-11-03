@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { FollowupService } from './followup.service';
 import { FollowupProcessor } from './followup.processor';
@@ -10,7 +10,7 @@ import { ConversationModule } from '../conversation/conversation.module';
   imports: [
     DatabaseModule,
     WhatsAppModule,
-    ConversationModule,
+    forwardRef(() => ConversationModule),
     BullModule.registerQueue({
       name: 'followup-queue',
     }),

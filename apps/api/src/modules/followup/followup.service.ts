@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { ConfigService } from '@nestjs/config';
@@ -22,6 +22,7 @@ export class FollowupService {
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
     private readonly whatsAppService: WhatsAppService,
+    @Inject(forwardRef(() => ConversationService))
     private readonly conversationService: ConversationService,
     @InjectQueue('followup-queue') private readonly followupQueue: Queue,
   ) {

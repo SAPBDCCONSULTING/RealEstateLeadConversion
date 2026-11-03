@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { AIService, ExtractedBuyerProfile } from '../ai/ai.service';
+import { CrmService } from '../crm/crm.service';
 import { QualificationScore, LeadStatus, PurchasePurpose, FinancingStatus, Prisma } from '@prisma/client';
 
 @Injectable()
@@ -10,6 +11,7 @@ export class QualificationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly aiService: AIService,
+    private readonly crmService: CrmService,
   ) {}
 
   /** Get or initialize qualification profile for a lead */
@@ -119,6 +121,14 @@ export class QualificationService {
     }
 
     this.logger.log(`Lead ${leadId} scored ${score} (${completeness}% complete). Reason: ${reason}`);
+
+    // 6. FR-6.3: Trigger Hot Lead Instant Alert to salesperson via WhatsApp
+    if (score === QualificationScore.HOT) {
+      await this.crmService.triggerHotLeadAlert(leadId, profile);
+    }
+
+    // 7. FR-6.1 & FR-6.2: Sync qualified lead to CRM (Zoho, Sheets, Webhook)
+    await this.crmService.syncLeadLifecycle('lead.qualified', leadId);
 
     return { profile, leadStatus: nextLeadStatus };
   }

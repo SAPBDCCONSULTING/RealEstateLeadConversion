@@ -13,6 +13,7 @@ import { AIModule } from './modules/ai/ai.module';
 import { BillingModule } from './modules/billing/billing.module';
 import { WebhookModule } from './modules/webhook/webhook.module';
 import { FollowupModule } from './modules/followup/followup.module';
+import { CrmModule } from './modules/crm/crm.module';
 
 @Module({
   imports: [
@@ -41,6 +42,7 @@ import { FollowupModule } from './modules/followup/followup.module';
     BillingModule,
     WebhookModule,
     FollowupModule,
+    CrmModule,
   ],
 })
 export class AppModule {}
