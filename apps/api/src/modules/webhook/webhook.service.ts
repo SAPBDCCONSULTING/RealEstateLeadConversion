@@ -397,20 +397,34 @@ export class WebhookService {
 
   private async resolveTenantAndProject(providedTenantId?: string, projectHint?: string) {
     let tenantId = providedTenantId;
-    if (!tenantId) {
-      const tenant = await this.prisma.tenant.findFirst();
-      if (!tenant) throw new Error('No tenant found in database');
-      tenantId = tenant.id;
-    }
-
     let project = null;
+
+    // 1. If project hint given, check if it matches a project across any tenant
     if (projectHint) {
       project = await this.prisma.project.findFirst({
         where: {
-          tenantId,
           name: { contains: projectHint, mode: 'insensitive' },
         },
       });
+      if (project) {
+        tenantId = project.tenantId;
+      } else {
+        const lowerHint = projectHint.toLowerCase();
+        if (lowerHint.includes('delhi') || lowerHint.includes('midtown') || lowerHint.includes('moti nagar') || lowerHint.includes('dlf')) {
+          const delhiTenant = await this.prisma.tenant.findUnique({ where: { slug: 'dlf-delhi' } });
+          if (delhiTenant) tenantId = delhiTenant.id;
+        } else if (lowerHint.includes('gurgaon') || lowerHint.includes('gurugram') || lowerHint.includes('signature') || lowerHint.includes('79b')) {
+          const ggmTenant = await this.prisma.tenant.findUnique({ where: { slug: 'signature-global' } });
+          if (ggmTenant) tenantId = ggmTenant.id;
+        }
+      }
+    }
+
+    // 2. Fallback to provided or first tenant
+    if (!tenantId) {
+      const tenant = await this.prisma.tenant.findFirst({ orderBy: { createdAt: 'asc' } });
+      if (!tenant) throw new Error('No tenant found in database');
+      tenantId = tenant.id;
     }
 
     if (!project) {

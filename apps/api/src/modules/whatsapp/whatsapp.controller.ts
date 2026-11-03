@@ -102,12 +102,23 @@ export class WhatsAppController {
   ) {
     this.logger.log(`[SIMULATOR] Inbound simulated message from ${body.from || 'test lead'}: "${body.text}"`);
 
-    // Resolve default tenant and project if not provided (uses first available or seeded demo)
+    // Resolve tenant and project if not provided (Multi-tenant support)
     let tenantId = body.tenantId;
     let projectId = body.projectId;
 
+    if (!tenantId && body.text) {
+      const lower = body.text.toLowerCase();
+      if (lower.includes('delhi') || lower.includes('midtown') || lower.includes('moti nagar') || lower.includes('dlf')) {
+        const delhi = await this.prisma.tenant.findUnique({ where: { slug: 'dlf-delhi' } });
+        if (delhi) tenantId = delhi.id;
+      } else if (lower.includes('gurgaon') || lower.includes('gurugram') || lower.includes('signature') || lower.includes('79b')) {
+        const ggm = await this.prisma.tenant.findUnique({ where: { slug: 'signature-global' } });
+        if (ggm) tenantId = ggm.id;
+      }
+    }
+
     if (!tenantId) {
-      const defaultTenant = await this.prisma.tenant.findFirst();
+      const defaultTenant = await this.prisma.tenant.findFirst({ orderBy: { createdAt: 'asc' } });
       tenantId = defaultTenant?.id;
     }
 

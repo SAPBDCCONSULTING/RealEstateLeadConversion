@@ -47,15 +47,34 @@ export class ChatService {
 
     const sessionId = dto.sessionId || `web_${Date.now()}_${Math.random().toString(36).substring(7)}`;
 
-    // 1. Resolve Tenant & Project
+    // 1. Resolve Tenant & Project (Multi-tenant support)
     let tenantId = dto.tenantId;
+    let projectId = dto.projectId;
+
+    if (projectId && !tenantId) {
+      const proj = await this.prisma.project.findUnique({ where: { id: projectId } });
+      if (proj) {
+        tenantId = proj.tenantId;
+      }
+    }
+
     if (!tenantId) {
-      const tenant = await this.prisma.tenant.findFirst();
+      const lowerText = rawText.toLowerCase();
+      if (lowerText.includes('delhi') || lowerText.includes('midtown') || lowerText.includes('moti nagar') || lowerText.includes('dlf')) {
+        const delhiTenant = await this.prisma.tenant.findUnique({ where: { slug: 'dlf-delhi' } });
+        if (delhiTenant) tenantId = delhiTenant.id;
+      } else if (lowerText.includes('gurgaon') || lowerText.includes('gurugram') || lowerText.includes('signature') || lowerText.includes('79b')) {
+        const ggmTenant = await this.prisma.tenant.findUnique({ where: { slug: 'signature-global' } });
+        if (ggmTenant) tenantId = ggmTenant.id;
+      }
+    }
+
+    if (!tenantId) {
+      const tenant = await this.prisma.tenant.findFirst({ orderBy: { createdAt: 'asc' } });
       if (!tenant) throw new Error('No tenant configured');
       tenantId = tenant.id;
     }
 
-    let projectId = dto.projectId;
     if (!projectId) {
       const project = await this.prisma.project.findFirst({ where: { tenantId } });
       projectId = project?.id;

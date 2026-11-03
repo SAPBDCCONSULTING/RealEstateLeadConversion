@@ -5,6 +5,31 @@ import { ConversationService } from './conversation.service';
 export class ConversationController {
   constructor(private readonly conversationService: ConversationService) {}
 
+  @Get('inbox')
+  async getInbox(
+    @Query('tenantId') tenantId?: string,
+    @Query('assignedToId') assignedToId?: string,
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+  ) {
+    return this.conversationService.getInbox({ tenantId, assignedToId, status, search });
+  }
+
+  @Get('transcripts')
+  async getTranscripts(
+    @Query('tenantId') tenantId?: string,
+    @Query('query') query?: string,
+    @Query('flaggedOnly') flaggedOnly?: string,
+    @Query('limit') limit?: number,
+  ) {
+    return this.conversationService.getTranscripts({
+      tenantId,
+      query,
+      flaggedOnly: flaggedOnly === 'true',
+      limit,
+    });
+  }
+
   @Post()
   async findOrCreate(
     @Body() body: { leadId: string; channel: string },

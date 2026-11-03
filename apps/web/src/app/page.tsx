@@ -1,20 +1,54 @@
 'use client';
 
+import Link from 'next/link';
 import ChatWidget from '../components/ChatWidget';
 
 export default function Home() {
   return (
     <div className="container">
       <div className="hero">
-        <span className="badge">Phase 2 — Sprint 4 Ready</span>
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <span className="badge">Phase 2 — Sprint 5 Complete</span>
+          <span style={{ fontSize: '12px', padding: '2px 8px', borderRadius: '12px', backgroundColor: '#dcfce7', color: '#166534', fontWeight: 600 }}>
+            Multi-Tenant: Gurugram & Delhi Active
+          </span>
+        </div>
+
         <h1>Real Estate Lead Conversion Agent</h1>
         <p>
-          Omnichannel AI agent for Indian developers: Ingest leads from Meta Ads, Google Ads,
-          99acres, MagicBricks & Website Chat — qualifies via natural conversation, books site visits,
-          alerts sales reps for HOT leads, and syncs to Zoho CRM & Google Sheets.
+          Enterprise AI sales platform for Indian builders. Automates lead qualification from Meta, Google, 99acres & Web Chat, schedules site visits with salesperson confirmation, dispatches HOT lead alerts, and provides a multi-tenant operations dashboard with billing.
         </p>
 
+        {/* Console Action Bar */}
+        <div style={{ display: 'flex', gap: '14px', margin: '8px 0 16px' }}>
+          <Link
+            href="/admin"
+            style={{
+              backgroundColor: '#1d4ed8',
+              color: '#ffffff',
+              padding: '12px 24px',
+              borderRadius: '8px',
+              fontWeight: 700,
+              fontSize: '15px',
+              textDecoration: 'none',
+              boxShadow: '0 4px 14px rgba(29, 78, 216, 0.3)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '8px',
+            }}
+          >
+            📊 Open Admin & Operations Console →
+          </Link>
+        </div>
+
         <div className="stats">
+          <div className="stat-card">
+            <h3>Developers / Tenants</h3>
+            <div className="value">2 Active</div>
+            <p style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
+              Gurugram (Signature) • Delhi (DLF)
+            </p>
+          </div>
           <div className="stat-card">
             <h3>Lead Sources</h3>
             <div className="value">5</div>
@@ -23,24 +57,17 @@ export default function Home() {
             </p>
           </div>
           <div className="stat-card">
-            <h3>CRM Integrations</h3>
-            <div className="value">3</div>
+            <h3>Salesperson Inbox</h3>
+            <div className="value">Live</div>
             <p style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
-              Zoho CRM • Generic Webhook • Google Sheets
+              Human takeover & 1-click visit confirmations
             </p>
           </div>
           <div className="stat-card">
-            <h3>Response SLA</h3>
-            <div className="value">&lt;60s</div>
+            <h3>Billing Module</h3>
+            <div className="value">18% GST</div>
             <p style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
-              Instant automated outreach on lead creation
-            </p>
-          </div>
-          <div className="stat-card">
-            <h3>Hot Lead Alerts</h3>
-            <div className="value">🔥 Instant</div>
-            <p style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
-              WhatsApp push with one-click takeover
+              Per-visit fee + Monthly invoice generation
             </p>
           </div>
         </div>
@@ -57,32 +84,42 @@ export default function Home() {
             textAlign: 'left',
           }}
         >
-          <h3 style={{ fontSize: '1.1rem', marginBottom: '0.75rem', color: '#1e3a8a' }}>
-            ⚡ Interactive Live Website Chat Widget
-          </h3>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+            <h3 style={{ fontSize: '1.1rem', margin: 0, color: '#1e3a8a' }}>
+              ⚡ Interactive Website Chat Widget (Multi-Tenant Grounded)
+            </h3>
+            <Link href="/admin" style={{ fontSize: '13px', color: '#2563eb', fontWeight: 600 }}>
+              View Sales Inbox →
+            </Link>
+          </div>
           <p style={{ fontSize: '14px', color: '#475569', marginBottom: '1rem' }}>
-            Try the official floating chat widget in the bottom-right corner! Ask questions about
-            Signature Global City 79B (pricing, BHK configurations, possession, payment plans)
-            or test booking a visit.
+            Try asking questions about either project in the bottom-right chat widget:
+            <br />
+            • <strong>Gurugram:</strong> "What is the 2BHK starting price at Signature Global City 79B?"
+            <br />
+            • <strong>Delhi:</strong> "Tell me about 3BHK prices and metro connectivity for DLF One Midtown in Delhi!"
           </p>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <span style={{ fontSize: '12px', padding: '4px 8px', background: '#dbeafe', color: '#1e40af', borderRadius: '4px' }}>
-              FR-1.2 Meta/Google Ads
+              FR-7.1 Project CRUD
             </span>
             <span style={{ fontSize: '12px', padding: '4px 8px', background: '#dbeafe', color: '#1e40af', borderRadius: '4px' }}>
-              FR-1.3 Website Chat
+              FR-7.2 Operational Config
             </span>
             <span style={{ fontSize: '12px', padding: '4px 8px', background: '#dbeafe', color: '#1e40af', borderRadius: '4px' }}>
-              FR-1.4 99acres/MagicBricks
+              FR-7.3 RBAC Team Roles
             </span>
             <span style={{ fontSize: '12px', padding: '4px 8px', background: '#dbeafe', color: '#1e40af', borderRadius: '4px' }}>
-              FR-6.1 Zoho CRM
+              FR-6.4 Salesperson Inbox
             </span>
             <span style={{ fontSize: '12px', padding: '4px 8px', background: '#dbeafe', color: '#1e40af', borderRadius: '4px' }}>
-              FR-6.2 Sheets & Webhook
+              FR-8.1 Funnel Dashboard
             </span>
-            <span style={{ fontSize: '12px', padding: '4px 8px', background: '#fee2e2', color: '#991b1b', borderRadius: '4px' }}>
-              FR-6.3 Hot Lead Alert
+            <span style={{ fontSize: '12px', padding: '4px 8px', background: '#dbeafe', color: '#1e40af', borderRadius: '4px' }}>
+              FR-8.4 Transcripts
+            </span>
+            <span style={{ fontSize: '12px', padding: '4px 8px', background: '#dcfce7', color: '#166534', borderRadius: '4px' }}>
+              FR-9.1 to 9.3 Billing with GST
             </span>
           </div>
         </div>

@@ -138,10 +138,28 @@ export class LeadProcessor extends WorkerHost {
       }
     }
 
-    // 2. Resolve Tenant
+    // 2. Resolve Tenant & Project (Multi-tenant support)
     let tenantId = inboundMessage.tenantId;
+    let projectId = inboundMessage.projectId;
+
+    if (projectId && !tenantId) {
+      const proj = await this.prisma.project.findUnique({ where: { id: projectId } });
+      if (proj) tenantId = proj.tenantId;
+    }
+
     if (!tenantId) {
-      const tenant = await this.prisma.tenant.findFirst();
+      const lower = rawText.toLowerCase();
+      if (lower.includes('delhi') || lower.includes('midtown') || lower.includes('moti nagar') || lower.includes('dlf')) {
+        const delhi = await this.prisma.tenant.findUnique({ where: { slug: 'dlf-delhi' } });
+        if (delhi) tenantId = delhi.id;
+      } else if (lower.includes('gurgaon') || lower.includes('gurugram') || lower.includes('signature') || lower.includes('79b')) {
+        const ggm = await this.prisma.tenant.findUnique({ where: { slug: 'signature-global' } });
+        if (ggm) tenantId = ggm.id;
+      }
+    }
+
+    if (!tenantId) {
+      const tenant = await this.prisma.tenant.findFirst({ orderBy: { createdAt: 'asc' } });
       if (!tenant) {
         throw new Error('No tenant found in database. Please run seed script first.');
       }
@@ -149,7 +167,6 @@ export class LeadProcessor extends WorkerHost {
     }
 
     // 3. Resolve Project
-    let projectId = inboundMessage.projectId;
     if (!projectId) {
       const project = await this.prisma.project.findFirst({ where: { tenantId } });
       projectId = project?.id;
