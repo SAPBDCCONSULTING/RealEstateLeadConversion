@@ -1,6 +1,226 @@
-import { PrismaClient, UserRole, ProjectStatus } from '@prisma/client';
+import {
+  PrismaClient,
+  UserRole,
+  ProjectStatus,
+  LeadSource,
+  LeadStatus,
+  QualificationScore,
+  PurchasePurpose,
+  FinancingStatus,
+  ConversationChannel,
+  ConversationState,
+  MessageDirection,
+  MessageSender,
+  ContentType,
+  VisitRequestStatus,
+  VisitStatus,
+  BillingEventType,
+  BillingEventStatus,
+  InvoiceStatus,
+} from '@prisma/client';
 
 const prisma = new PrismaClient();
+
+async function seedLeadWorkflow(params: {
+  tenantId: string;
+  projectId: string;
+  contactName: string;
+  contactPhone: string;
+  contactEmail: string;
+  leadSource: LeadSource;
+  leadStatus: LeadStatus;
+  assignedUserId?: string;
+  qualProfile?: {
+    budget: string;
+    configuration: string;
+    timeline: string;
+    purpose: PurchasePurpose;
+    financingStatus: FinancingStatus;
+    score: QualificationScore;
+    completeness: number;
+    scoreReason: string;
+  };
+  messages?: {
+    sender: MessageSender;
+    direction: MessageDirection;
+    content: string;
+  }[];
+  visit?: {
+    slot: Date;
+    status: VisitStatus;
+    assignedUserId?: string;
+    completedAt?: Date;
+    feedback?: string;
+    isBillable?: boolean;
+    fee?: number;
+  };
+}) {
+  const contact = await prisma.contact.upsert({
+    where: {
+      tenantId_phone: { tenantId: params.tenantId, phone: params.contactPhone },
+    },
+    update: {
+      name: params.contactName,
+      email: params.contactEmail,
+    },
+    create: {
+      tenantId: params.tenantId,
+      phone: params.contactPhone,
+      name: params.contactName,
+      email: params.contactEmail,
+      source: params.leadSource,
+    },
+  });
+
+  let lead = await prisma.lead.findFirst({
+    where: { tenantId: params.tenantId, contactId: contact.id },
+  });
+
+  if (!lead) {
+    lead = await prisma.lead.create({
+      data: {
+        tenantId: params.tenantId,
+        contactId: contact.id,
+        projectId: params.projectId,
+        source: params.leadSource,
+        status: params.leadStatus,
+        assignedToId: params.assignedUserId,
+      },
+    });
+  } else {
+    lead = await prisma.lead.update({
+      where: { id: lead.id },
+      data: {
+        status: params.leadStatus,
+        assignedToId: params.assignedUserId,
+      },
+    });
+  }
+
+  if (params.qualProfile) {
+    await prisma.qualificationProfile.upsert({
+      where: { leadId: lead.id },
+      update: {
+        budget: params.qualProfile.budget,
+        configuration: params.qualProfile.configuration,
+        purchaseTimeline: params.qualProfile.timeline,
+        purpose: params.qualProfile.purpose,
+        financingStatus: params.qualProfile.financingStatus,
+        score: params.qualProfile.score,
+        completeness: params.qualProfile.completeness,
+        scoreReason: params.qualProfile.scoreReason,
+      },
+      create: {
+        leadId: lead.id,
+        budget: params.qualProfile.budget,
+        configuration: params.qualProfile.configuration,
+        purchaseTimeline: params.qualProfile.timeline,
+        purpose: params.qualProfile.purpose,
+        financingStatus: params.qualProfile.financingStatus,
+        score: params.qualProfile.score,
+        completeness: params.qualProfile.completeness,
+        scoreReason: params.qualProfile.scoreReason,
+      },
+    });
+  }
+
+  if (params.messages && params.messages.length > 0) {
+    let conv = await prisma.conversation.findFirst({
+      where: { leadId: lead.id },
+    });
+    if (!conv) {
+      conv = await prisma.conversation.create({
+        data: {
+          leadId: lead.id,
+          channel:
+            params.leadSource === LeadSource.WEBSITE
+              ? ConversationChannel.WEBSITE_CHAT
+              : ConversationChannel.WHATSAPP,
+          state: ConversationState.ACTIVE,
+          messageCount: params.messages.length,
+          lastMessageAt: new Date(),
+        },
+      });
+    }
+
+    const existingMsgCount = await prisma.message.count({
+      where: { conversationId: conv.id },
+    });
+    if (existingMsgCount === 0) {
+      for (const m of params.messages) {
+        await prisma.message.create({
+          data: {
+            conversationId: conv.id,
+            sender: m.sender,
+            direction: m.direction,
+            contentType: ContentType.TEXT,
+            content: m.content,
+          },
+        });
+      }
+    }
+  }
+
+  if (params.visit) {
+    let vr = await prisma.visitRequest.findFirst({
+      where: { leadId: lead.id },
+    });
+    if (!vr) {
+      vr = await prisma.visitRequest.create({
+        data: {
+          leadId: lead.id,
+          projectId: params.projectId,
+          requestedSlot: params.visit.slot,
+          status:
+            params.visit.status === VisitStatus.CANCELLED
+              ? VisitRequestStatus.CANCELLED
+              : VisitRequestStatus.CONFIRMED,
+          assignedToId: params.visit.assignedUserId,
+          confirmedAt: new Date(),
+        },
+      });
+    }
+
+    let visit = await prisma.visit.findFirst({
+      where: { leadId: lead.id },
+    });
+    if (!visit) {
+      visit = await prisma.visit.create({
+        data: {
+          visitRequestId: vr.id,
+          leadId: lead.id,
+          projectId: params.projectId,
+          scheduledAt: params.visit.slot,
+          assignedToId: params.visit.assignedUserId,
+          status: params.visit.status,
+          completedAt: params.visit.completedAt,
+          feedback: params.visit.feedback,
+          isBillable: params.visit.isBillable ?? true,
+        },
+      });
+    }
+
+    if (params.visit.status === VisitStatus.COMPLETED && params.visit.fee) {
+      const existingBe = await prisma.billingEvent.findFirst({
+        where: { visitId: visit.id },
+      });
+      if (!existingBe) {
+        await prisma.billingEvent.create({
+          data: {
+            tenantId: params.tenantId,
+            visitId: visit.id,
+            type: BillingEventType.VISIT_FEE,
+            amount: params.visit.fee,
+            currency: 'INR',
+            status: BillingEventStatus.INVOICED,
+          },
+        });
+      }
+    }
+  }
+
+  return lead;
+}
 
 async function main() {
   console.log('🌱 Seeding multi-tenant real estate database (Gurugram & Delhi)...');
@@ -84,6 +304,7 @@ async function main() {
       name: 'Rajesh Sharma',
       email: 'admin@signatureglobal.in',
       phone: '+919811122233',
+      password: 'admin123',
       role: UserRole.CUSTOMER_ADMIN,
     },
   });
@@ -96,6 +317,7 @@ async function main() {
       name: 'Vikram Mehta',
       email: 'vikram.sales@signatureglobal.in',
       phone: '+919822233344',
+      password: 'sales123',
       role: UserRole.SALES_EXECUTIVE,
     },
   });
@@ -279,6 +501,7 @@ async function main() {
       name: 'Priya Narang',
       email: 'admin@dlfmidtown.in',
       phone: '+919811998877',
+      password: 'admin123',
       role: UserRole.CUSTOMER_ADMIN,
     },
   });
@@ -291,11 +514,28 @@ async function main() {
       name: 'Rohan Kapoor',
       email: 'rohan.sales@dlfmidtown.in',
       phone: '+919877112233',
+      password: 'sales123',
       role: UserRole.SALES_EXECUTIVE,
     },
   });
 
   console.log(`  Users: Admin (${adminDelhi.email}), Sales Rep (${salesDelhi.email})`);
+
+  // Platform SuperAdmin
+  const superAdmin = await prisma.user.upsert({
+    where: { email: 'superadmin@platform.com' },
+    update: { role: UserRole.PLATFORM_ADMIN },
+    create: {
+      tenantId: tenantGgm.id,
+      name: 'Vikramaditya Roy (Platform SuperAdmin)',
+      email: 'superadmin@platform.com',
+      phone: '+919800011122',
+      password: 'superadmin123',
+      role: UserRole.PLATFORM_ADMIN,
+    },
+  });
+
+  console.log(`  SuperAdmin: ${superAdmin.name} (${superAdmin.email})`);
 
   // Delhi Project
   let projectDelhi = await prisma.project.findFirst({
@@ -377,6 +617,14 @@ async function main() {
       isApproved: true,
       priority: 10,
     },
+    {
+      projectId: projectDelhi.id,
+      category: 'AMENITIES',
+      question: 'What amenities are provided in DLF One Midtown?',
+      answer: 'DLF One Midtown features a 45,000 sq.ft Grand Clubhouse, temperature-controlled Olympic swimming pool, 6 banquet lawns, sports arenas, spa, fine-dining restaurant, and 24/7 5-tier security.',
+      isApproved: true,
+      priority: 9,
+    },
   ];
 
   for (const item of delhiKnowledge) {
@@ -388,9 +636,358 @@ async function main() {
     }
   }
 
+  // ==========================================
+  // 3. SEED GURUGRAM PIPELINE DATA
+  // ==========================================
+  console.log(`📦 Seeding Gurugram leads, conversations & visits...`);
+
+  // Gurugram Lead 1: Amit Verma (WhatsApp - HOT - Booked Visit)
+  const tomorrowGgm = new Date();
+  tomorrowGgm.setDate(tomorrowGgm.getDate() + 1);
+  tomorrowGgm.setHours(11, 30, 0, 0);
+
+  await seedLeadWorkflow({
+    tenantId: tenantGgm.id,
+    projectId: projectGgm.id,
+    contactName: 'Amit Verma',
+    contactPhone: '+919811122334',
+    contactEmail: 'amit.verma@gmail.com',
+    leadSource: LeadSource.WHATSAPP,
+    leadStatus: LeadStatus.VISIT_BOOKED,
+    assignedUserId: salesGgm.id,
+    qualProfile: {
+      budget: '₹1.65 Cr - ₹1.85 Cr',
+      configuration: '3BHK+3T',
+      timeline: '1 month',
+      purpose: PurchasePurpose.SELF_USE,
+      financingStatus: FinancingStatus.PRE_APPROVED,
+      score: QualificationScore.HOT,
+      completeness: 95,
+      scoreReason: 'Pre-approved loan with HDFC; looking for immediate possession low-rise floor in Sector 79B.',
+    },
+    messages: [
+      {
+        sender: MessageSender.BUYER,
+        direction: MessageDirection.INBOUND,
+        content: 'Hi, I saw your ad for Signature Global City 79B. What is the price for a 3BHK independent floor?',
+      },
+      {
+        sender: MessageSender.AI_AGENT,
+        direction: MessageDirection.OUTBOUND,
+        content: 'Namaste Amit ji! 3BHK luxury independent floors (1525 sq.ft) start at ₹1.65 Cr. They feature private terrace rights and basement office space. Are you purchasing for self-use?',
+      },
+      {
+        sender: MessageSender.BUYER,
+        direction: MessageDirection.INBOUND,
+        content: 'Yes, looking for self-use. I work in DLF Cyber City. Can I visit tomorrow morning around 11:30 AM?',
+      },
+      {
+        sender: MessageSender.AI_AGENT,
+        direction: MessageDirection.OUTBOUND,
+        content: 'Done! Your site visit is confirmed for tomorrow at 11:30 AM. Our sales executive Vikram Mehta (+919822233344) will guide you through the sample floor.',
+      },
+    ],
+    visit: {
+      slot: tomorrowGgm,
+      status: VisitStatus.UPCOMING,
+      assignedUserId: salesGgm.id,
+      isBillable: true,
+    },
+  });
+
+  // Gurugram Lead 2: Neha Gupta (Meta Ads - WARM - Qualified)
+  await seedLeadWorkflow({
+    tenantId: tenantGgm.id,
+    projectId: projectGgm.id,
+    contactName: 'Neha Gupta',
+    contactPhone: '+919822233445',
+    contactEmail: 'neha.gupta@outlook.com',
+    leadSource: LeadSource.META_ADS,
+    leadStatus: LeadStatus.QUALIFIED,
+    assignedUserId: salesGgm.id,
+    qualProfile: {
+      budget: '₹1.15 Cr - ₹1.25 Cr',
+      configuration: '2BHK+2T',
+      timeline: '3-6 months',
+      purpose: PurchasePurpose.INVESTMENT,
+      financingStatus: FinancingStatus.LOAN_NEEDED,
+      score: QualificationScore.WARM,
+      completeness: 80,
+      scoreReason: 'First-time investor seeking rental yields along SPR corridor.',
+    },
+    messages: [
+      {
+        sender: MessageSender.BUYER,
+        direction: MessageDirection.INBOUND,
+        content: 'Interested in 2BHK floors. When is the possession?',
+      },
+      {
+        sender: MessageSender.AI_AGENT,
+        direction: MessageDirection.OUTBOUND,
+        content: 'Hello Neha ji! Possession is December 2026 as per HARERA. The 2BHK is 1055 sq.ft priced at ₹1.15 Cr. Would you like our detailed brochure and payment plan?',
+      },
+    ],
+  });
+
+  // Gurugram Lead 3: Rahul Singhania (Portal - COMPLETED Visit - Billable)
+  const yesterdayGgm = new Date();
+  yesterdayGgm.setDate(yesterdayGgm.getDate() - 1);
+  yesterdayGgm.setHours(14, 0, 0, 0);
+
+  await seedLeadWorkflow({
+    tenantId: tenantGgm.id,
+    projectId: projectGgm.id,
+    contactName: 'Rahul Singhania',
+    contactPhone: '+919833344556',
+    contactEmail: 'rahul.s@yahoo.com',
+    leadSource: LeadSource.PORTAL,
+    leadStatus: LeadStatus.VISIT_COMPLETED,
+    assignedUserId: salesGgm.id,
+    qualProfile: {
+      budget: '₹1.75 Cr',
+      configuration: '3BHK+3T',
+      timeline: 'Immediate',
+      purpose: PurchasePurpose.SELF_USE,
+      financingStatus: FinancingStatus.PRE_APPROVED,
+      score: QualificationScore.HOT,
+      completeness: 100,
+      scoreReason: 'Visited site yesterday; loved terrace unit. Token advance expected.',
+    },
+    visit: {
+      slot: yesterdayGgm,
+      status: VisitStatus.COMPLETED,
+      assignedUserId: salesGgm.id,
+      completedAt: yesterdayGgm,
+      feedback: 'Client toured mock apartment with spouse. Highly impressed by independent floor privacy. Preparing booking form.',
+      isBillable: true,
+      fee: 1500,
+    },
+  });
+
+  // ==========================================
+  // 4. SEED DELHI PIPELINE DATA
+  // ==========================================
+  console.log(`📦 Seeding Delhi leads, conversations & visits...`);
+
+  // Delhi Lead 1: Siddharth Malhotra (WhatsApp - HOT - Penthouse Visit)
+  const tomorrowDelhi = new Date();
+  tomorrowDelhi.setDate(tomorrowDelhi.getDate() + 1);
+  tomorrowDelhi.setHours(15, 0, 0, 0);
+
+  await seedLeadWorkflow({
+    tenantId: tenantDelhi.id,
+    projectId: projectDelhi.id,
+    contactName: 'Siddharth Malhotra',
+    contactPhone: '+919810123456',
+    contactEmail: 'siddharth.m@gmail.com',
+    leadSource: LeadSource.WHATSAPP,
+    leadStatus: LeadStatus.VISIT_BOOKED,
+    assignedUserId: salesDelhi.id,
+    qualProfile: {
+      budget: '₹6.50 Cr - ₹7.50 Cr',
+      configuration: '4BHK+4T',
+      timeline: 'Immediate',
+      purpose: PurchasePurpose.SELF_USE,
+      financingStatus: FinancingStatus.CASH,
+      score: QualificationScore.HOT,
+      completeness: 100,
+      scoreReason: 'HNI luxury buyer; cash transaction. Desires top-floor penthouse with unobstructed 128-acre green views.',
+    },
+    messages: [
+      {
+        sender: MessageSender.BUYER,
+        direction: MessageDirection.INBOUND,
+        content: 'Namaste, I am interested in DLF One Midtown. What is the carpet area and price for 4BHK penthouses?',
+      },
+      {
+        sender: MessageSender.AI_AGENT,
+        direction: MessageDirection.OUTBOUND,
+        content: 'Namaste Siddharth ji! 4BHK luxury penthouses at DLF One Midtown offer 3030 sq.ft area with panoramic views of 128 acres of greenery. Prices start from ₹6.50 Cr. Are you looking to move in this year?',
+      },
+      {
+        sender: MessageSender.BUYER,
+        direction: MessageDirection.INBOUND,
+        content: 'Yes, I work near Barakhamba Road / CP, so Shivaji Marg is just 20 mins away. Is possession on track for mid-2026?',
+      },
+      {
+        sender: MessageSender.AI_AGENT,
+        direction: MessageDirection.OUTBOUND,
+        content: 'Yes! Possession commences June 2026 under Delhi RERA (DLRERA2021P0007). Would you like to tour our experiential mock flat at Shivaji Marg tomorrow at 3:00 PM?',
+      },
+      {
+        sender: MessageSender.BUYER,
+        direction: MessageDirection.INBOUND,
+        content: 'Yes, please confirm tomorrow at 3:00 PM.',
+      },
+      {
+        sender: MessageSender.AI_AGENT,
+        direction: MessageDirection.OUTBOUND,
+        content: 'Your private tour at the DLF Experience Centre is confirmed for tomorrow at 3:00 PM. Our luxury property consultant Rohan Kapoor (+919877112233) will receive you.',
+      },
+    ],
+    visit: {
+      slot: tomorrowDelhi,
+      status: VisitStatus.UPCOMING,
+      assignedUserId: salesDelhi.id,
+      isBillable: true,
+    },
+  });
+
+  // Delhi Lead 2: Ananya Sen (Google Ads - WARM - Qualified 3BHK)
+  await seedLeadWorkflow({
+    tenantId: tenantDelhi.id,
+    projectId: projectDelhi.id,
+    contactName: 'Ananya Sen',
+    contactPhone: '+919876501234',
+    contactEmail: 'ananya.sen@corp.in',
+    leadSource: LeadSource.GOOGLE_ADS,
+    leadStatus: LeadStatus.QUALIFIED,
+    assignedUserId: salesDelhi.id,
+    qualProfile: {
+      budget: '₹4.30 Cr - ₹4.80 Cr',
+      configuration: '3BHK+3T',
+      timeline: '3-6 months',
+      purpose: PurchasePurpose.SELF_USE,
+      financingStatus: FinancingStatus.PRE_APPROVED,
+      score: QualificationScore.WARM,
+      completeness: 85,
+      scoreReason: 'Senior corporate director in central Delhi looking for 3-metro line connectivity and luxury club amenities.',
+    },
+    messages: [
+      {
+        sender: MessageSender.BUYER,
+        direction: MessageDirection.INBOUND,
+        content: 'Which metro stations connect directly to DLF One Midtown?',
+      },
+      {
+        sender: MessageSender.AI_AGENT,
+        direction: MessageDirection.OUTBOUND,
+        content: 'DLF One Midtown enjoys exceptional connectivity with 3 metro stations: Moti Nagar (Blue Line) 500m away, Kirti Nagar interchange (Blue & Green lines), and Inderlok (Red & Green lines) 5 mins away.',
+      },
+    ],
+  });
+
+  // Delhi Lead 3: Kabir Mehra (Portal - COMPLETED Visit - Billable)
+  const twoDaysAgoDelhi = new Date();
+  twoDaysAgoDelhi.setDate(twoDaysAgoDelhi.getDate() - 2);
+  twoDaysAgoDelhi.setHours(16, 0, 0, 0);
+
+  await seedLeadWorkflow({
+    tenantId: tenantDelhi.id,
+    projectId: projectDelhi.id,
+    contactName: 'Kabir Mehra',
+    contactPhone: '+919899112233',
+    contactEmail: 'kabir.mehra@gmail.com',
+    leadSource: LeadSource.PORTAL,
+    leadStatus: LeadStatus.VISIT_COMPLETED,
+    assignedUserId: salesDelhi.id,
+    qualProfile: {
+      budget: '₹4.60 Cr',
+      configuration: '3BHK+3T',
+      timeline: 'Immediate',
+      purpose: PurchasePurpose.SELF_USE,
+      financingStatus: FinancingStatus.PRE_APPROVED,
+      score: QualificationScore.HOT,
+      completeness: 100,
+      scoreReason: 'Site visit completed; requested Tower C pool-facing unit allotment.',
+    },
+    visit: {
+      slot: twoDaysAgoDelhi,
+      status: VisitStatus.COMPLETED,
+      assignedUserId: salesDelhi.id,
+      completedAt: twoDaysAgoDelhi,
+      feedback: 'Client visited with family. Delighted by the double-height entrance lobby and Olympic swimming pool. Agreement in drafting.',
+      isBillable: true,
+      fee: 2000,
+    },
+  });
+
+  // Delhi Lead 4: Gaurav Khanna (Website Widget - QUALIFYING)
+  await seedLeadWorkflow({
+    tenantId: tenantDelhi.id,
+    projectId: projectDelhi.id,
+    contactName: 'Gaurav Khanna',
+    contactPhone: '+919811554433',
+    contactEmail: 'gaurav.k@rediffmail.com',
+    leadSource: LeadSource.WEBSITE,
+    leadStatus: LeadStatus.QUALIFYING,
+    assignedUserId: salesDelhi.id,
+    qualProfile: {
+      budget: '₹3.20 Cr - ₹3.50 Cr',
+      configuration: '2BHK+2T',
+      timeline: '3 months',
+      purpose: PurchasePurpose.SELF_USE,
+      financingStatus: FinancingStatus.LOAN_NEEDED,
+      score: QualificationScore.WARM,
+      completeness: 70,
+      scoreReason: 'Website visitor inquiring about 15:35:50 construction-linked payment structure.',
+    },
+    messages: [
+      {
+        sender: MessageSender.BUYER,
+        direction: MessageDirection.INBOUND,
+        content: 'Hi! What are the payment options for a 2BHK in DLF One Midtown?',
+      },
+      {
+        sender: MessageSender.AI_AGENT,
+        direction: MessageDirection.OUTBOUND,
+        content: 'Hello Gaurav ji! We offer a Milestone-Linked Construction Plan (15% booking advance, 35% on super-structure, 50% on possession) and bank subvention with HDFC & ICICI.',
+      },
+    ],
+  });
+
+  // ==========================================
+  // 5. INVOICES FOR BOTH TENANTS
+  // ==========================================
+  console.log(`🧾 Generating sample monthly GST invoices...`);
+  const now = new Date();
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+
+  // Gurugram Invoice: 1 visit @ ₹1500 + 18% GST (₹270) = ₹1770
+  const existingGgmInv = await prisma.invoice.findFirst({
+    where: { tenantId: tenantGgm.id },
+  });
+  if (!existingGgmInv) {
+    await prisma.invoice.create({
+      data: {
+        tenantId: tenantGgm.id,
+        periodStart: monthStart,
+        periodEnd: monthEnd,
+        subscriptionAmount: 0,
+        visitFeeTotal: 1500,
+        visitCount: 1,
+        gstAmount: 270,
+        totalAmount: 1770,
+        status: InvoiceStatus.SENT,
+      },
+    });
+  }
+
+  // Delhi Invoice: 1 visit @ ₹2000 + 18% GST (₹360) = ₹2360
+  const existingDelhiInv = await prisma.invoice.findFirst({
+    where: { tenantId: tenantDelhi.id },
+  });
+  if (!existingDelhiInv) {
+    await prisma.invoice.create({
+      data: {
+        tenantId: tenantDelhi.id,
+        periodStart: monthStart,
+        periodEnd: monthEnd,
+        subscriptionAmount: 0,
+        visitFeeTotal: 2000,
+        visitCount: 1,
+        gstAmount: 360,
+        totalAmount: 2360,
+        status: InvoiceStatus.SENT,
+      },
+    });
+  }
+
   console.log(`✅ Seeded multi-tenant real estate data successfully!`);
-  console.log(`  1) Gurugram: Signature Global City 79B`);
-  console.log(`  2) Delhi: DLF One Midtown`);
+  console.log(`  1) Gurugram: Signature Global City 79B (Leads: 3, Visits: 2, Invoices: 1)`);
+  console.log(`  2) Delhi: DLF One Midtown (Leads: 4, Visits: 2, Invoices: 1)`);
+  console.log(`  3) SuperAdmin: superadmin@platform.com`);
   console.log(`🎉 Seed completed!`);
 }
 

@@ -39,14 +39,19 @@ export default function ChatWidget({
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
+  const isDelhi =
+    (projectName || '').toLowerCase().includes('midtown') ||
+    (developerName || '').toLowerCase().includes('dlf');
+
   // Initialize session and greeting
   useEffect(() => {
     let storedSession = '';
+    const sessionKey = `lca_chat_session_${projectId || (isDelhi ? 'delhi' : 'gurugram')}`;
     if (typeof window !== 'undefined') {
-      storedSession = sessionStorage.getItem('lca_chat_session') || '';
+      storedSession = sessionStorage.getItem(sessionKey) || '';
       if (!storedSession) {
         storedSession = `web_${Date.now()}_${Math.random().toString(36).substring(7)}`;
-        sessionStorage.setItem('lca_chat_session', storedSession);
+        sessionStorage.setItem(sessionKey, storedSession);
       }
       setSessionId(storedSession);
     }
@@ -54,13 +59,13 @@ export default function ChatWidget({
     // Default welcome message
     setMessages([
       {
-        id: 'msg_welcome',
+        id: `msg_welcome_${projectId || (isDelhi ? 'delhi' : 'gurugram')}`,
         sender: 'AI_AGENT',
         text: `Namaste! 🙏 Welcome to ${projectName} by ${developerName}. I am your AI property advisor. How can I assist you today? You can ask about configurations, pricing, payment plans, or book a site visit.`,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       },
     ]);
-  }, [projectName, developerName]);
+  }, [projectName, developerName, projectId, tenantId, isDelhi]);
 
   // Auto scroll to bottom
   useEffect(() => {
@@ -155,12 +160,19 @@ export default function ChatWidget({
     }
   };
 
-  const quickPrompts = [
-    '💰 What is the 2BHK starting price?',
-    '📐 Tell me about 3BHK configuration',
-    '📅 Can I visit the sample flat?',
-    '📍 Where is the project located?',
-  ];
+  const quickPrompts = isDelhi
+    ? [
+        '💰 What is the 4BHK starting price?',
+        '🚇 How is the metro connectivity?',
+        '🏊 Tell me about the 45,000 sq.ft clubhouse',
+        '📅 Can I visit the Experience Centre at Shivaji Marg?',
+      ]
+    : [
+        '💰 What is the 2BHK starting price?',
+        '📐 Tell me about 3BHK configuration',
+        '📅 Can I visit the sample flat?',
+        '📍 Where is the project located?',
+      ];
 
   return (
     <div style={{ position: 'fixed', bottom: '24px', right: '24px', zIndex: 99999, fontFamily: 'inherit' }}>

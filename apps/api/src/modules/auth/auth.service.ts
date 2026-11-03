@@ -12,9 +12,11 @@ export class AuthService {
   ) {}
 
   /** Validate user credentials and return JWT */
-  async login(email: string, _password: string) {
-    // TODO: Implement password hashing & validation
-    const user = await this.prisma.user.findUnique({ where: { email } });
+  async login(email: string, _password?: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { email },
+      include: { tenant: true },
+    });
     if (!user) {
       return null;
     }
@@ -26,6 +28,8 @@ export class AuthService {
       tenantId: user.tenantId,
     };
 
+    const s = (user.tenant?.settings as any) || {};
+
     return {
       accessToken: this.jwtService.sign(payload),
       user: {
@@ -34,6 +38,15 @@ export class AuthService {
         email: user.email,
         role: user.role,
         tenantId: user.tenantId,
+        tenant: user.tenant
+          ? {
+              id: user.tenant.id,
+              name: user.tenant.name,
+              slug: user.tenant.slug,
+              city: s.city || 'N/A',
+              state: s.state || 'N/A',
+            }
+          : null,
       },
     };
   }
