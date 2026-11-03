@@ -38,7 +38,7 @@ export class CrmController {
   @Get('logs')
   async getCrmLogs(
     @Query('tenantId') tenantId?: string,
-    @Query('limit') limit: number = 20,
+    @Query('limit') limit?: string,
   ) {
     return this.prisma.auditLog.findMany({
       where: {
@@ -46,7 +46,7 @@ export class CrmController {
         action: { startsWith: 'CRM_SYNC' },
       },
       orderBy: { createdAt: 'desc' },
-      take: Number(limit) || 20,
+      take: Number(limit) > 0 ? Math.floor(Number(limit)) : 20,
     });
   }
 }

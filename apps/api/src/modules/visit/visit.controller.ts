@@ -122,9 +122,15 @@ export class VisitController {
     @Query('tenantId') tenantId: string,
     @Query('status') status?: any,
     @Query('projectId') projectId?: string,
-    @Query('page') page?: number,
-    @Query('pageSize') pageSize?: number,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
   ) {
-    return this.visitService.findVisits({ tenantId, status, projectId, page, pageSize });
+    return this.visitService.findVisits({
+      tenantId,
+      status,
+      projectId,
+      page: Number(page) > 0 ? Math.floor(Number(page)) : 1,
+      pageSize: Number(pageSize) > 0 ? Math.floor(Number(pageSize)) : 20,
+    });
   }
 }

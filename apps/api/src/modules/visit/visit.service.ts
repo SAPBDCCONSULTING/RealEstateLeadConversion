@@ -600,7 +600,9 @@ export class VisitService {
     page?: number;
     pageSize?: number;
   }) {
-    const { tenantId, status, projectId, page = 1, pageSize = 20 } = params;
+    const { tenantId, status, projectId } = params;
+    const page = Number(params.page) > 0 ? Math.floor(Number(params.page)) : 1;
+    const pageSize = Number(params.pageSize) > 0 ? Math.floor(Number(params.pageSize)) : 20;
     const skip = (page - 1) * pageSize;
 
     const where = {

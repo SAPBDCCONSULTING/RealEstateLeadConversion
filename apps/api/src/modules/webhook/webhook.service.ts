@@ -436,9 +436,10 @@ export class WebhookService {
 
   /** Get recent webhook events */
   async getRecentEvents(limit = 50) {
+    const take = Number(limit) > 0 ? Math.floor(Number(limit)) : 50;
     return this.prisma.webhookEvent.findMany({
       orderBy: { createdAt: 'desc' },
-      take: limit,
+      take,
     });
   }
 }

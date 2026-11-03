@@ -20,13 +20,13 @@ export class ConversationController {
     @Query('tenantId') tenantId?: string,
     @Query('query') query?: string,
     @Query('flaggedOnly') flaggedOnly?: string,
-    @Query('limit') limit?: number,
+    @Query('limit') limit?: string,
   ) {
     return this.conversationService.getTranscripts({
       tenantId,
       query,
       flaggedOnly: flaggedOnly === 'true',
-      limit,
+      limit: Number(limit) > 0 ? Math.floor(Number(limit)) : 50,
     });
   }
 
@@ -45,9 +45,9 @@ export class ConversationController {
   @Get(':id/messages')
   async getMessages(
     @Param('id') id: string,
-    @Query('limit') limit?: number,
+    @Query('limit') limit?: string,
   ) {
-    return this.conversationService.getMessages(id, limit);
+    return this.conversationService.getMessages(id, limit ? Number(limit) : 50);
   }
 
   @Post(':id/messages')

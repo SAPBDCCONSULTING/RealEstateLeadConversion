@@ -98,7 +98,7 @@ export class WebhookController {
 
   /** List recent webhook events (admin) */
   @Get('events')
-  async listEvents(@Query('limit') limit?: number) {
-    return this.webhookService.getRecentEvents(limit);
+  async listEvents(@Query('limit') limit?: string) {
+    return this.webhookService.getRecentEvents(Number(limit) > 0 ? Math.floor(Number(limit)) : 50);
   }
 }
