@@ -468,6 +468,32 @@ export default function AdminDashboard() {
             </p>
           </div>
 
+          <div className="mb-6">
+            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">
+              Quick developer sign-in
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => handleLogin('admin@signatureglobal.in', 'admin123')}
+                disabled={loginLoading}
+                className="p-3 rounded-lg border border-blue-200 bg-blue-50 text-left hover:bg-blue-100 disabled:opacity-60 transition-colors"
+              >
+                <span className="block text-sm font-semibold text-blue-900">Signature Global</span>
+                <span className="block text-xs text-blue-700 mt-0.5">Gurugram</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleLogin('admin@dlfmidtown.in', 'admin123')}
+                disabled={loginLoading}
+                className="p-3 rounded-lg border border-purple-200 bg-purple-50 text-left hover:bg-purple-100 disabled:opacity-60 transition-colors"
+              >
+                <span className="block text-sm font-semibold text-purple-900">DLF Luxury Homes</span>
+                <span className="block text-xs text-purple-700 mt-0.5">Delhi</span>
+              </button>
+            </div>
+          </div>
+
           {/* Manual Form */}
           <form
             onSubmit={(e) => {
