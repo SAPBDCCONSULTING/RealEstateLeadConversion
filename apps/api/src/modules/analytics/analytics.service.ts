@@ -180,7 +180,7 @@ export class AnalyticsService {
   async getOverview(tenantId?: string) {
     const whereTenant: any = { ...(tenantId && { tenantId }) };
 
-    const [totalLeads, hotLeads, completedVisits, activeConversations] = await Promise.all([
+    const [totalLeads, hotLeads, completedVisits, bookedVisits, activeConversations] = await Promise.all([
       this.prisma.lead.count({ where: whereTenant }),
       this.prisma.lead.count({
         where: {
@@ -192,6 +192,12 @@ export class AnalyticsService {
         where: {
           ...(tenantId && { project: { tenantId } }),
           status: VisitStatus.COMPLETED,
+        },
+      }),
+      this.prisma.visitRequest.count({
+        where: {
+          ...(tenantId && { project: { tenantId } }),
+          status: VisitRequestStatus.CONFIRMED,
         },
       }),
       this.prisma.conversation.count({
@@ -206,9 +212,34 @@ export class AnalyticsService {
       totalLeads,
       hotLeads,
       completedVisits,
+      bookedVisits,
       activeConversations,
       medianFirstResponseTimeSeconds: 6, // Automated AI response latency SLA
       slaComplianceRate: 99.4,
+    };
+  }
+
+  async getDashboardCharts(tenantId?: string) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const trend = await Promise.all(Array.from({ length: 7 }, async (_, index) => {
+      const start = new Date(today);
+      start.setDate(today.getDate() - (6 - index));
+      const end = new Date(start);
+      end.setDate(start.getDate() + 1);
+      const count = await this.prisma.lead.count({
+        where: { ...(tenantId && { tenantId }), createdAt: { gte: start, lt: end } },
+      });
+      return { date: start.toISOString(), count };
+    }));
+    const statuses = await this.prisma.lead.groupBy({
+      by: ['status'],
+      where: { ...(tenantId && { tenantId }) },
+      _count: { _all: true },
+    });
+    return {
+      trend,
+      statuses: statuses.map(({ status, _count }) => ({ status, count: _count._all })),
     };
   }
 }

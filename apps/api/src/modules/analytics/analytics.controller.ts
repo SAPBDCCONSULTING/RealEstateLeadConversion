@@ -28,4 +28,9 @@ export class AnalyticsController {
   async getOverview(@Query('tenantId') tenantId?: string) {
     return this.analyticsService.getOverview(tenantId);
   }
+
+  @Get('dashboard-charts')
+  async getDashboardCharts(@Query('tenantId') tenantId?: string) {
+    return this.analyticsService.getDashboardCharts(tenantId);
+  }
 }
