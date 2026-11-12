@@ -31,6 +31,10 @@ export class LeadProcessor extends WorkerHost {
 
   async process(job: Job<InboundJobData>): Promise<any> {
     const { inboundMessage, webhookEventId } = job.data;
+    return this.processInboundMessage(inboundMessage, webhookEventId);
+  }
+
+  async processInboundMessage(inboundMessage: WhatsAppInboundMessage, webhookEventId?: string): Promise<any> {
     const rawText = (inboundMessage.text || '').trim();
     this.logger.log(`Processing inbound WhatsApp message from ${inboundMessage.from}: "${rawText}"`);
 

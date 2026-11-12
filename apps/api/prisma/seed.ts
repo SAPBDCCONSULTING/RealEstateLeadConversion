@@ -18,6 +18,7 @@ import {
   BillingEventStatus,
   InvoiceStatus,
 } from '@prisma/client';
+import * as bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
 
@@ -295,29 +296,33 @@ async function main() {
 
   console.log(`✅ Tenant 1 ready: ${tenantGgm.name} (${tenantGgm.id})`);
 
-  // Gurugram Users
+  // Gurugram Users (with secure bcrypt hashed passwords)
+  const adminPasswordHash = bcrypt.hashSync('admin123', 10);
+  const salesPasswordHash = bcrypt.hashSync('sales123', 10);
+  const superAdminPasswordHash = bcrypt.hashSync('superadmin123', 10);
+
   const adminGgm = await prisma.user.upsert({
     where: { email: 'admin@signatureglobal.in' },
-    update: { tenantId: tenantGgm.id },
+    update: { tenantId: tenantGgm.id, password: adminPasswordHash },
     create: {
       tenantId: tenantGgm.id,
       name: 'Rajesh Sharma',
       email: 'admin@signatureglobal.in',
       phone: '+919811122233',
-      password: 'admin123',
+      password: adminPasswordHash,
       role: UserRole.CUSTOMER_ADMIN,
     },
   });
 
   const salesGgm = await prisma.user.upsert({
     where: { email: 'vikram.sales@signatureglobal.in' },
-    update: { tenantId: tenantGgm.id },
+    update: { tenantId: tenantGgm.id, password: salesPasswordHash },
     create: {
       tenantId: tenantGgm.id,
       name: 'Vikram Mehta',
       email: 'vikram.sales@signatureglobal.in',
       phone: '+919822233344',
-      password: 'sales123',
+      password: salesPasswordHash,
       role: UserRole.SALES_EXECUTIVE,
     },
   });
@@ -495,26 +500,26 @@ async function main() {
   // Delhi Users
   const adminDelhi = await prisma.user.upsert({
     where: { email: 'admin@dlfmidtown.in' },
-    update: { tenantId: tenantDelhi.id },
+    update: { tenantId: tenantDelhi.id, password: adminPasswordHash },
     create: {
       tenantId: tenantDelhi.id,
       name: 'Priya Narang',
       email: 'admin@dlfmidtown.in',
       phone: '+919811998877',
-      password: 'admin123',
+      password: adminPasswordHash,
       role: UserRole.CUSTOMER_ADMIN,
     },
   });
 
   const salesDelhi = await prisma.user.upsert({
     where: { email: 'rohan.sales@dlfmidtown.in' },
-    update: { tenantId: tenantDelhi.id },
+    update: { tenantId: tenantDelhi.id, password: salesPasswordHash },
     create: {
       tenantId: tenantDelhi.id,
       name: 'Rohan Kapoor',
       email: 'rohan.sales@dlfmidtown.in',
       phone: '+919877112233',
-      password: 'sales123',
+      password: salesPasswordHash,
       role: UserRole.SALES_EXECUTIVE,
     },
   });
@@ -524,13 +529,13 @@ async function main() {
   // Platform SuperAdmin
   const superAdmin = await prisma.user.upsert({
     where: { email: 'superadmin@platform.com' },
-    update: { role: UserRole.PLATFORM_ADMIN },
+    update: { role: UserRole.PLATFORM_ADMIN, password: superAdminPasswordHash },
     create: {
       tenantId: tenantGgm.id,
       name: 'Vikramaditya Roy (Platform SuperAdmin)',
       email: 'superadmin@platform.com',
       phone: '+919800011122',
-      password: 'superadmin123',
+      password: superAdminPasswordHash,
       role: UserRole.PLATFORM_ADMIN,
     },
   });

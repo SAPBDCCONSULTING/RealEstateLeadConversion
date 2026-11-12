@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../database/prisma.service';
+import * as bcrypt from 'bcryptjs';
 
 @Injectable()
 export class AuthService {
@@ -11,13 +12,53 @@ export class AuthService {
     private readonly jwtService: JwtService,
   ) {}
 
+  /** Hash a plaintext password with bcrypt */
+  async hashPassword(password: string): Promise<string> {
+    const saltRounds = 10;
+    return bcrypt.hash(password, saltRounds);
+  }
+
+  /** Verify password against stored bcrypt hash, with auto-upgrade for legacy plaintext */
+  async verifyPassword(password: string, user: { id: string; password: string | null }): Promise<boolean> {
+    if (!user.password) {
+      return false;
+    }
+
+    // Check if legacy plaintext password (not yet hashed)
+    if (!user.password.startsWith('$2a$') && !user.password.startsWith('$2b$')) {
+      if (password === user.password) {
+        // Upgrade legacy plaintext to secure bcrypt hash
+        const newHash = await this.hashPassword(password);
+        await this.prisma.user.update({
+          where: { id: user.id },
+          data: { password: newHash },
+        });
+        this.logger.log(`Upgraded legacy plaintext password to bcrypt hash for user ${user.id}`);
+        return true;
+      }
+      return false;
+    }
+
+    return bcrypt.compare(password, user.password);
+  }
+
   /** Validate user credentials and return JWT */
-  async login(email: string, _password?: string) {
+  async login(email: string, password?: string) {
+    if (!email || !password) {
+      return null;
+    }
+
     const user = await this.prisma.user.findUnique({
       where: { email },
       include: { tenant: true },
     });
-    if (!user) {
+    if (!user || !user.isActive) {
+      return null;
+    }
+
+    const isMatch = await this.verifyPassword(password, user);
+    if (!isMatch) {
+      this.logger.warn(`Failed login attempt with invalid password for user: ${email}`);
       return null;
     }
 

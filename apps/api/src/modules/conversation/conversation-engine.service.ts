@@ -224,20 +224,29 @@ export class ConversationEngineService {
       metadata: { status: 'QUEUED_FOR_DELIVERY' },
     });
 
-    await this.outboundQueue.add(
-      'send-whatsapp-text',
-      {
-        to: toPhone,
-        text,
-        conversationId,
-        messageId: outboundMsg.id,
-      },
-      {
-        removeOnComplete: 100,
-        attempts: 3,
-        backoff: { type: 'exponential', delay: 2000 },
-      },
-    );
+    try {
+      const queueOp = this.outboundQueue.add(
+        'send-whatsapp-text',
+        {
+          to: toPhone,
+          text,
+          conversationId,
+          messageId: outboundMsg.id,
+        },
+        {
+          removeOnComplete: 100,
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 2000 },
+        },
+      );
+      await Promise.race([
+        queueOp,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Redis outbound offline')), 500)),
+      ]);
+    } catch {
+      // Offline fallback: Send directly via WhatsAppService so simulator and direct sends work even without Redis
+      await this.whatsAppService.sendText(toPhone, text);
+    }
   }
 
   private isOptOutIntent(text: string): boolean {

@@ -1,9 +1,10 @@
-import { Controller, Post, Get, Body, Query, Req, Res, Logger, HttpStatus } from '@nestjs/common';
+import { Controller, Post, Get, Body, Query, Req, Res, Logger, HttpStatus, Inject, forwardRef } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { WhatsAppService } from './whatsapp.service';
 import { PrismaService } from '../database/prisma.service';
+import { LeadProcessor } from '../lead/lead.processor';
 
 @Controller('whatsapp')
 export class WhatsAppController {
@@ -13,6 +14,8 @@ export class WhatsAppController {
     private readonly whatsAppService: WhatsAppService,
     private readonly prisma: PrismaService,
     @InjectQueue('lead-processing') private readonly leadProcessingQueue: Queue,
+    @Inject(forwardRef(() => LeadProcessor))
+    private readonly leadProcessor: LeadProcessor,
   ) {}
 
   /**
@@ -148,28 +151,27 @@ export class WhatsAppController {
       },
     });
 
-    await this.leadProcessingQueue.add(
-      'process-inbound-message',
-      {
-        inboundMessage: inbound,
-        webhookEventId: webhookEvent.id,
-      },
-      {
-        jobId: `sim_${inbound.messageId}`,
-        removeOnComplete: 100,
-        removeOnFail: 500,
-      },
-    );
-
-    return {
-      success: true,
-      message: 'Simulated WhatsApp message queued for AI conversation engine',
-      jobId: inbound.messageId,
-      from: inbound.from,
-      text: inbound.text,
-      tenantId,
-      projectId,
-    };
+    // Execute simulated message directly in-process so developer testing works even when Redis is not running
+    try {
+      this.logger.log(`[SIMULATOR] Processing simulated message in-process for testing`);
+      const result = await this.leadProcessor.processInboundMessage(inbound, webhookEvent.id);
+      return {
+        success: true,
+        message: 'Simulated WhatsApp message processed by AI conversation engine',
+        jobId: inbound.messageId,
+        from: inbound.from,
+        text: inbound.text,
+        tenantId,
+        projectId,
+        ...result,
+      };
+    } catch (err: any) {
+      this.logger.error(`Error processing simulated message: ${err?.message || err}`);
+      return {
+        success: false,
+        error: err?.message,
+      };
+    }
   }
 
   /**

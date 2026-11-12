@@ -17,6 +17,7 @@ export class FollowupService {
   private readonly logger = new Logger(FollowupService.name);
   private readonly step1DelayMs: number;
   private readonly step2DelayMs: number;
+  private readonly inMemoryTimers = new Map<string, NodeJS.Timeout>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -46,35 +47,57 @@ export class FollowupService {
     const delay = step === 1 ? this.step1DelayMs : this.step2DelayMs;
     const jobId = `followup_${params.conversationId}_step_${step}`;
 
+    // 1. In-memory timer (ensures follow-ups reliably fire in local dev/testing without Redis)
+    const existingTimer = this.inMemoryTimers.get(jobId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+    }
+    const timer = setTimeout(async () => {
+      this.inMemoryTimers.delete(jobId);
+      await this.executeFollowUp({
+        conversationId: params.conversationId,
+        leadId: params.leadId,
+        phone: params.phone,
+        step,
+      });
+    }, delay);
+    this.inMemoryTimers.set(jobId, timer);
+
+    this.logger.log(
+      `Scheduled Follow-Up Step ${step} for conversation ${params.conversationId} in ${delay / 1000}s`,
+    );
+
+    // 2. BullMQ distributed queue (for production multi-server deployments)
     try {
-      // Remove any existing job for this step first
-      const existing = await this.followupQueue.getJob(jobId);
-      if (existing) {
-        await existing.remove();
-      }
-
-      await this.followupQueue.add(
-        'buyer-followup-nudge',
-        {
-          conversationId: params.conversationId,
-          leadId: params.leadId,
-          phone: params.phone,
-          step,
-          scheduledTime: Date.now(),
-        },
-        {
-          jobId,
-          delay,
-          removeOnComplete: true,
-          removeOnFail: true,
-        },
-      );
-
-      this.logger.log(
-        `Scheduled Follow-Up Step ${step} for conversation ${params.conversationId} in ${delay / 1000}s`,
-      );
-    } catch (err: any) {
-      this.logger.warn(`Failed to schedule follow-up: ${err?.message}`);
+      const jobOp = async () => {
+        const existing = await this.followupQueue.getJob(jobId);
+        if (existing) {
+          await existing.remove();
+        }
+        await this.followupQueue.add(
+          'buyer-followup-nudge',
+          {
+            conversationId: params.conversationId,
+            leadId: params.leadId,
+            phone: params.phone,
+            step,
+            scheduledTime: Date.now(),
+          },
+          {
+            jobId,
+            delay,
+            removeOnComplete: true,
+            removeOnFail: true,
+          },
+        );
+      };
+      // Timeout after 500ms if Redis is offline so we never block
+      await Promise.race([
+        jobOp(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Redis offline')), 500)),
+      ]);
+    } catch {
+      // Redis is offline; in-memory timer will handle delivery
     }
   }
 
@@ -82,17 +105,35 @@ export class FollowupService {
    * Cancel pending follow-ups (called when buyer replies or opts out)
    */
   async cancelFollowUps(conversationId: string) {
-    try {
-      const job1 = await this.followupQueue.getJob(`followup_${conversationId}_step_1`);
-      if (job1) await job1.remove();
-
-      const job2 = await this.followupQueue.getJob(`followup_${conversationId}_step_2`);
-      if (job2) await job2.remove();
-
-      this.logger.log(`Cancelled pending follow-ups for conversation ${conversationId}`);
-    } catch (err: any) {
-      this.logger.warn(`Failed to cancel follow-up jobs: ${err?.message}`);
+    // 1. Cancel in-memory timers
+    const t1 = this.inMemoryTimers.get(`followup_${conversationId}_step_1`);
+    if (t1) {
+      clearTimeout(t1);
+      this.inMemoryTimers.delete(`followup_${conversationId}_step_1`);
     }
+    const t2 = this.inMemoryTimers.get(`followup_${conversationId}_step_2`);
+    if (t2) {
+      clearTimeout(t2);
+      this.inMemoryTimers.delete(`followup_${conversationId}_step_2`);
+    }
+
+    // 2. Cancel BullMQ jobs if Redis is connected
+    try {
+      const cancelOp = async () => {
+        const job1 = await this.followupQueue.getJob(`followup_${conversationId}_step_1`);
+        if (job1) await job1.remove();
+        const job2 = await this.followupQueue.getJob(`followup_${conversationId}_step_2`);
+        if (job2) await job2.remove();
+      };
+      await Promise.race([
+        cancelOp(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Redis offline')), 500)),
+      ]);
+    } catch {
+      // Redis offline
+    }
+
+    this.logger.log(`Cancelled pending follow-ups for conversation ${conversationId}`);
   }
 
   /**
