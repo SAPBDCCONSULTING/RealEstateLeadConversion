@@ -1,3 +1,4 @@
+import { GuardrailsService, shouldExtract, isOptOut, wantsHuman } from '../guardrails/guardrails.service';
 import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
@@ -26,6 +27,7 @@ export class ConversationEngineService {
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly guardrails: GuardrailsService,
     private readonly aiService: AIService,
     private readonly knowledgeService: KnowledgeService,
     private readonly conversationService: ConversationService,
@@ -68,6 +70,21 @@ export class ConversationEngineService {
       return;
     }
 
+    if (!conversation.isAgentActive) return;
+    const key = JSON.stringify(['whatsapp', conversation.lead.tenantId, senderPhone.replace(/\D/g, '')]);
+    const guarded = await this.guardrails.run(key, inboundText, () => this.processAcceptedMessage(params), conversationId);
+    if (guarded.reply) await this.dispatchReply(conversationId, senderPhone, guarded.reply);
+    else if (guarded.duplicate && guarded.result) await this.dispatchReply(conversationId, senderPhone, guarded.result);
+  }
+
+  private async processAcceptedMessage(params: { leadId: string; conversationId: string; inboundText: string; senderPhone: string }): Promise<string | undefined> {
+    const { leadId, conversationId, inboundText, senderPhone } = params;
+    // Refresh after waiting for earlier turns so a handoff cannot race a queued message.
+    const conversation = await this.prisma.conversation.findUnique({
+      where: { id: conversationId },
+      include: { lead: { include: { project: { include: { tenant: true } }, contact: true, assignedTo: true, qualificationProfile: true } } },
+    });
+    if (!conversation) return;
     // 1. Guardrail: Human Takeover Check
     if (!conversation.isAgentActive) {
       this.logger.log(`Conversation ${conversationId} is currently handed off to human. AI is silent.`);
@@ -98,7 +115,7 @@ export class ConversationEngineService {
 
       const optOutReply = 'You have been unsubscribed from updates. If you ever wish to reconnect, simply send us a message anytime. Thank you!';
       await this.dispatchReply(conversationId, senderPhone, optOutReply);
-      return;
+      return optOutReply;
     }
 
     // 3. Guardrail: Auto-Escalation & Human Request (FR-6.6)
@@ -132,7 +149,16 @@ export class ConversationEngineService {
 
       const escalationReply = "I understand. I have notified our dedicated property consultant right away. They will reach out to you shortly to assist you personally.";
       await this.dispatchReply(conversationId, senderPhone, escalationReply);
-      return;
+      return escalationReply;
+    }
+
+    const localReply = this.guardrails.localReply(inboundText, conversation.lead.project?.name || 'our project', conversation.messageCount <= 1);
+    const faqReply = !localReply && conversation.lead.projectId
+      ? await this.knowledgeService.findDirectAnswer(conversation.lead.projectId, inboundText) : undefined;
+    if (localReply || faqReply) {
+      const reply = localReply || `${conversation.messageCount <= 1 ? `I am Priya, the AI sales assistant for ${conversation.lead.project?.name || 'our project'}. ` : ''}${faqReply}`;
+      await this.dispatchReply(conversationId, senderPhone, reply);
+      return reply;
     }
 
     // 4. Retrieve Grounded Project Knowledge Base
@@ -144,18 +170,16 @@ export class ConversationEngineService {
 
     // 5. Build Conversation History Context
     const pastMessages = await this.conversationService.getMessages(conversationId, 10);
-    const history = pastMessages
-      .reverse()
+    const history = this.guardrails.historyForModel(pastMessages
       .map((m) => ({
         role: m.sender === MessageSender.BUYER ? ('user' as const) : ('assistant' as const),
         content: m.content,
-      }));
+      })));
 
     // 6. Qualification Engine: Extract structured profile and score lead
-    const qualResult = await this.qualificationService.extractAndScoreFromConversation({
-      leadId,
-      messages: history,
-    });
+    const qualResult = shouldExtract(inboundText)
+      ? await this.qualificationService.extractAndScoreFromConversation({ leadId, messages: history })
+      : null;
 
     // 7. State Machine: Advance State
     const nextState = this.determineNextState(conversation.state, lower);
@@ -195,7 +219,7 @@ export class ConversationEngineService {
       reraNumber: project?.reraId || undefined,
       isFirstMessage,
       knowledgeContext: knowledgeContext + visitBookedNotice,
-      qualificationData: (qualResult?.profile?.rawData as any) || undefined,
+      qualificationData: (qualResult?.profile?.rawData || conversation.lead.qualificationProfile?.rawData) as any,
       messages: history,
     });
 
@@ -209,6 +233,7 @@ export class ConversationEngineService {
       phone: senderPhone,
       step: 1,
     });
+    return aiResponse.reply;
   }
 
   /**
@@ -250,13 +275,11 @@ export class ConversationEngineService {
   }
 
   private isOptOutIntent(text: string): boolean {
-    const triggers = ['stop', 'unsubscribe', 'don\'t message', 'dont message', 'mat karo', 'remove me', 'block'];
-    return triggers.some((t) => text.includes(t));
+    return isOptOut(text);
   }
 
   private isEscalationIntent(text: string): boolean {
-    const triggers = ['human', 'salesperson', 'agent', 'call me', 'talk to person', 'real person', 'baat karni hai', 'executive', 'call karo'];
-    return triggers.some((t) => text.includes(t));
+    return wantsHuman(text);
   }
 
   private isVisitBookingIntent(text: string): boolean {

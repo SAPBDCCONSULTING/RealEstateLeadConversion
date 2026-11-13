@@ -1,3 +1,4 @@
+import { GuardrailsService, isOptOut, wantsHuman, shouldExtract } from '../guardrails/guardrails.service';
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { ConversationService } from './conversation.service';
@@ -30,6 +31,7 @@ export class ChatService {
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly guardrails: GuardrailsService,
     private readonly conversationService: ConversationService,
     private readonly knowledgeService: KnowledgeService,
     private readonly aiService: AIService,
@@ -40,12 +42,16 @@ export class ChatService {
    * Process a real-time message from the website chat widget (FR-1.3)
    */
   async processWidgetMessage(dto: SendChatMessageDto) {
-    const rawText = (dto.message || '').trim();
-    if (!rawText) {
-      throw new Error('Message cannot be empty');
-    }
+    const sessionId = typeof dto.sessionId === 'string' && dto.sessionId.length <= 128
+      ? dto.sessionId : `web_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    const key = JSON.stringify(['web', dto.tenantId, dto.phone ? this.normalizePhone(dto.phone) : sessionId]);
+    const guarded = await this.guardrails.run(key, dto.message, () => this.processAcceptedMessage({ ...dto, sessionId }), JSON.stringify([dto.projectId, sessionId]));
+    return guarded.result || { sessionId, reply: guarded.reply, state: 'GUARDRAIL' };
+  }
 
-    const sessionId = dto.sessionId || `web_${Date.now()}_${Math.random().toString(36).substring(7)}`;
+  private async processAcceptedMessage(dto: SendChatMessageDto & { sessionId: string }) {
+    const rawText = dto.message.trim();
+    const sessionId = dto.sessionId;
 
     // 1. Resolve Tenant & Project (Multi-tenant support)
     let tenantId = dto.tenantId;
@@ -81,7 +87,7 @@ export class ChatService {
     }
 
     // 2. Resolve Contact & Lead
-    const phone = dto.phone ? this.normalizePhone(dto.phone) : `+9199999${sessionId.replace(/\D/g, '').substring(0, 5) || '12345'}`;
+    const phone = dto.phone ? this.normalizePhone(dto.phone) : `web:${sessionId}`;
     
     const contact = await this.prisma.contact.upsert({
       where: {
@@ -143,43 +149,42 @@ export class ChatService {
       metadata: { sessionId },
     });
 
-    // 5. Build Context & Call AI
-    const history = await this.prisma.message.findMany({
-      where: { conversationId: conversation.id },
-      orderBy: { createdAt: 'asc' },
-      take: 12,
-    });
-
-    const conversationHistory = history.map((m) => ({
-      role: m.sender === MessageSender.BUYER ? ('user' as const) : ('assistant' as const),
-      content: m.content,
-    }));
-
-    // 6. Extract Qualification if relevant
-    const qualResult = await this.qualificationService.extractAndScoreFromConversation({
-      leadId: currentLead.id,
-      messages: conversationHistory,
-    });
-
-    // 7. Get approved project knowledge
-    let knowledgeContext = '';
-    if (projectId) {
-      knowledgeContext = await this.knowledgeService.getContextForProject(projectId);
-    }
-
-    const isFirstMessage = conversation.messageCount <= 1;
     const project = currentLead.project;
-
-    // 8. Generate AI Response
-    const aiResponse = await this.aiService.generateReply({
-      projectName: project?.name || 'our premier residential development',
-      developerName: project?.tenant?.name || 'the developer',
-      reraNumber: project?.reraId || undefined,
-      isFirstMessage,
-      knowledgeContext,
-      qualificationData: (qualResult?.profile?.rawData as any) || undefined,
-      messages: conversationHistory,
-    });
+    const isFirstMessage = conversation.messageCount === 0;
+    let reply: string;
+    let qualResult: any = null;
+    if (isOptOut(rawText)) {
+      await this.conversationService.updateState(conversation.id, ConversationState.CLOSED);
+      await this.prisma.lead.update({ where: { id: currentLead.id }, data: { status: LeadStatus.LOST } });
+      reply = 'You have been unsubscribed from updates. Thank you!';
+    } else if (!conversation.isAgentActive) {
+      return { sessionId, conversationId: conversation.id, leadId: currentLead.id, reply: '', state: conversation.state };
+    } else if (wantsHuman(rawText)) {
+      await this.conversationService.handOff(conversation.id);
+      reply = 'I have passed your conversation to our property consultant, who will assist you personally.';
+    } else {
+      const localReply = this.guardrails.localReply(rawText, project?.name || 'our project', isFirstMessage);
+      const faqReply = !localReply && projectId ? await this.knowledgeService.findDirectAnswer(projectId, rawText) : undefined;
+      if (localReply || faqReply) {
+        reply = localReply || `${isFirstMessage ? `I am Priya, the AI sales assistant for ${project?.name || 'our project'}. ` : ''}${faqReply}`;
+      } else {
+        const history = await this.conversationService.getMessages(conversation.id, 10);
+        const conversationHistory = this.guardrails.historyForModel(history.map((m) => ({
+          role: m.sender === MessageSender.BUYER ? ('user' as const) : ('assistant' as const), content: m.content,
+        })));
+        if (shouldExtract(rawText)) {
+          qualResult = await this.qualificationService.extractAndScoreFromConversation({ leadId: currentLead.id, messages: conversationHistory });
+        }
+        const aiResponse = await this.aiService.generateReply({
+          projectName: project?.name, developerName: project?.tenant?.name,
+          reraNumber: project?.reraId || undefined, isFirstMessage,
+          knowledgeContext: projectId ? await this.knowledgeService.getContextForProject(projectId) : '',
+          qualificationData: (qualResult?.profile?.rawData || currentLead.qualificationProfile?.rawData) as any,
+          messages: conversationHistory,
+        });
+        reply = aiResponse.reply;
+      }
+    }
 
     // 9. Save Outbound Message
     const outboundMsg = await this.conversationService.addMessage({
@@ -187,12 +192,12 @@ export class ChatService {
       direction: MessageDirection.OUTBOUND,
       sender: MessageSender.AI_AGENT,
       contentType: ContentType.TEXT,
-      content: aiResponse.reply,
+      content: reply,
       metadata: { sessionId, status: 'DELIVERED' },
     });
 
     // 10. Advance state
-    if (conversation.state === ConversationState.GREETING) {
+    if (!isOptOut(rawText) && !wantsHuman(rawText) && conversation.state === ConversationState.GREETING) {
       await this.conversationService.updateState(conversation.id, ConversationState.DISCOVERY);
     }
 
@@ -200,10 +205,10 @@ export class ChatService {
       sessionId,
       conversationId: conversation.id,
       leadId: currentLead.id,
-      reply: aiResponse.reply,
+      reply,
       messageId: outboundMsg.id,
       state: conversation.state,
-      score: qualResult?.profile?.score || 'UNQUALIFIED',
+      score: qualResult?.profile?.score || currentLead.qualificationProfile?.score || 'UNQUALIFIED',
     };
   }
 

@@ -1,3 +1,4 @@
+import { GuardrailsService } from '../guardrails/guardrails.service';
 import { Module, forwardRef } from '@nestjs/common';
 import { ConversationService } from './conversation.service';
 import { ConversationController } from './conversation.controller';
@@ -21,7 +22,7 @@ import { FollowupModule } from '../followup/followup.module';
     forwardRef(() => FollowupModule),
   ],
   controllers: [ConversationController, ChatController],
-  providers: [ConversationService, ConversationEngineService, ChatService],
+  providers: [GuardrailsService, ConversationService, ConversationEngineService, ChatService],
   exports: [ConversationService, ConversationEngineService, ChatService],
 })
 export class ConversationModule {}

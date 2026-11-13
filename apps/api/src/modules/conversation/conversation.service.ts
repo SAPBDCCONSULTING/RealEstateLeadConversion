@@ -128,12 +128,11 @@ export class ConversationService {
 
   /** Get messages for a conversation */
   async getMessages(conversationId: string, limit = 50) {
-    const take = Number(limit) > 0 ? Math.floor(Number(limit)) : 50;
-    return this.prisma.message.findMany({
-      where: { conversationId },
-      orderBy: { createdAt: 'asc' },
-      take,
+    const take = Number(limit) > 0 ? Math.min(Math.floor(Number(limit)), 100) : 50;
+    const messages = await this.prisma.message.findMany({
+      where: { conversationId }, orderBy: { createdAt: 'desc' }, take,
     });
+    return messages.reverse();
   }
 
   /**
