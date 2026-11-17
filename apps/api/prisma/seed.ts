@@ -388,33 +388,81 @@ async function main() {
       projectId: projectGgm.id,
       category: 'LOCATION',
       question: 'Where is the project located and how is connectivity?',
-      answer: 'Signature Global City 79B is located right off Southern Peripheral Road (SPR) in Sector 79B, Gurgaon. It is 5 minutes from NH-48 and 25 minutes from Cyber City.',
+      answer: 'Signature Global City 79B is located right off Southern Peripheral Road (SPR) in Sector 79B, Gurgaon. It is 5 minutes from NH-48, 10 minutes from Dwarka Expressway, and 25 minutes from Cyber City.',
+      isApproved: true,
+      priority: 10,
+    },
+    {
+      projectId: projectGgm.id,
+      category: 'LOCATION',
+      question: 'What is the nearest metro station to Signature Global City 79B?',
+      answer: 'The nearest operational metro station is Millennium City Centre (Huda City Centre) on the Yellow Line, approximately 20 minutes away. The upcoming Gurugram Metro extension along SPR will be within 3 km.',
       isApproved: true,
       priority: 9,
     },
     {
       projectId: projectGgm.id,
+      category: 'RERA',
+      question: 'What is the RERA registration number for Signature Global City 79B?',
+      answer: 'The project is fully registered under Haryana RERA with registration number RC/REP/HARERA/GGM/680/412/2023/24. All approvals from DTCP Haryana are in place.',
+      isApproved: true,
+      priority: 10,
+    },
+    {
+      projectId: projectGgm.id,
       category: 'POSSESSION',
       question: 'When will possession be handed over?',
-      answer: 'Possession is scheduled for December 2026 as per the RERA compliance timeline.',
+      answer: 'Possession is scheduled for December 2026 as per the RERA compliance timeline, with construction progressing on schedule.',
       isApproved: true,
-      priority: 8,
+      priority: 9,
     },
     {
       projectId: projectGgm.id,
       category: 'PAYMENT_PLAN',
       question: 'What payment plans are available?',
-      answer: 'We offer a standard Construction Linked Plan (CLP) and a flexible 25:25:50 plan for pre-approved home buyers.',
+      answer: 'We offer a standard Construction Linked Plan (CLP) and a flexible 25:25:50 plan for pre-approved home buyers. Booking starts with a 10% token amount.',
       isApproved: true,
       priority: 8,
     },
     {
       projectId: projectGgm.id,
+      category: 'BANK_LOANS',
+      question: 'Which banks have approved home loans for this project?',
+      answer: 'Home loans are pre-approved by leading institutions including SBI, HDFC Bank, ICICI Bank, Axis Bank, and Punjab National Bank (PNB) with competitive interest rates.',
+      isApproved: true,
+      priority: 9,
+    },
+    {
+      projectId: projectGgm.id,
       category: 'VISIT',
       question: 'Can I visit the sample flat?',
-      answer: 'Yes! The sample flat is ready at the site office. Site visits are arranged Monday to Sunday between 10:00 AM and 6:30 PM.',
+      answer: 'Yes! The fully furnished sample flat is ready at our site office in Sector 79B. Visits are arranged Monday to Sunday between 10:00 AM and 6:30 PM. We can also arrange a complimentary site visit pickup.',
       isApproved: true,
       priority: 10,
+    },
+    {
+      projectId: projectGgm.id,
+      category: 'AMENITIES',
+      question: 'What amenities are provided in Signature Global City 79B?',
+      answer: 'Signature Global City 79B features a 20,000 sq.ft Clubhouse, swimming pool, badminton court, children play area, reflexology path, EV charging bays, 24/7 security, and 100% power backup.',
+      isApproved: true,
+      priority: 9,
+    },
+    {
+      projectId: projectGgm.id,
+      category: 'CHARGES',
+      question: 'What are the maintenance charges and extra costs?',
+      answer: 'Estimated maintenance is ₹3.50 per sq.ft per month for the first 2 years. Additional costs include 5% GST for under-construction units, Haryana stamp duty (6% male / 4% female), and IFMS.',
+      isApproved: true,
+      priority: 8,
+    },
+    {
+      projectId: projectGgm.id,
+      category: 'PARKING',
+      question: 'Is car parking included with the apartment?',
+      answer: 'Yes, each independent floor includes dedicated covered stilt parking. 2BHK floors receive 1 dedicated parking bay, and 3BHK floors receive 2 bays.',
+      isApproved: true,
+      priority: 8,
     },
   ];
 
@@ -424,6 +472,11 @@ async function main() {
     });
     if (!existing) {
       await prisma.knowledgeItem.create({ data: item });
+    } else {
+      await prisma.knowledgeItem.update({
+        where: { id: existing.id },
+        data: { answer: item.answer, category: item.category, priority: item.priority },
+      });
     }
   }
 
@@ -610,9 +663,9 @@ async function main() {
       projectId: projectDelhi.id,
       category: 'POSSESSION',
       question: 'What is the RERA registration number and expected possession date for One Midtown?',
-      answer: 'DLF One Midtown is registered under Delhi RERA with number DLRERA2021P0007. Tower handovers commence from June 2026.',
+      answer: 'DLF One Midtown is registered under Delhi RERA with number DLRERA2021P0007. Tower handovers commence from June 2026 across phased deliveries.',
       isApproved: true,
-      priority: 9,
+      priority: 10,
     },
     {
       projectId: projectDelhi.id,
@@ -630,6 +683,46 @@ async function main() {
       isApproved: true,
       priority: 9,
     },
+    {
+      projectId: projectDelhi.id,
+      category: 'PAYMENT_PLAN',
+      question: 'What payment plans are offered for DLF One Midtown?',
+      answer: 'DLF offers a milestone-based Construction Linked Plan (CLP) and a flexible 25:25:50 subvention plan in partnership with HDFC Bank and ICICI Bank.',
+      isApproved: true,
+      priority: 9,
+    },
+    {
+      projectId: projectDelhi.id,
+      category: 'BANK_LOANS',
+      question: 'Which banks have approved home loans for DLF One Midtown?',
+      answer: 'DLF One Midtown is pre-approved by leading financial institutions including HDFC Bank, SBI, ICICI Bank, Kotak Mahindra Bank, and Standard Chartered.',
+      isApproved: true,
+      priority: 9,
+    },
+    {
+      projectId: projectDelhi.id,
+      category: 'LOCATION',
+      question: 'How much open green space is there around DLF One Midtown?',
+      answer: 'The project is nestled right next to 128 acres of lush DDA maintained green parks, providing rare unpolluted, panoramic green views in the heart of central Delhi.',
+      isApproved: true,
+      priority: 8,
+    },
+    {
+      projectId: projectDelhi.id,
+      category: 'PARKING',
+      question: 'How many car parking spots are allotted per apartment?',
+      answer: '2BHK residences include 2 dedicated multi-level basement parking bays, 3BHK residences receive 2 to 3 bays, and 4BHK penthouses include 3 to 4 reserved bays with EV charging provisions.',
+      isApproved: true,
+      priority: 8,
+    },
+    {
+      projectId: projectDelhi.id,
+      category: 'CHARGES',
+      question: 'What are the maintenance charges and taxes for DLF One Midtown?',
+      answer: 'Estimated maintenance is ₹4.50 per sq.ft managed directly by DLF Services. Government taxes include 5% GST for under-construction units, and Delhi stamp duty (4% for female, 6% for male buyers).',
+      isApproved: true,
+      priority: 8,
+    },
   ];
 
   for (const item of delhiKnowledge) {
@@ -638,6 +731,11 @@ async function main() {
     });
     if (!existing) {
       await prisma.knowledgeItem.create({ data: item });
+    } else {
+      await prisma.knowledgeItem.update({
+        where: { id: existing.id },
+        data: { answer: item.answer, category: item.category, priority: item.priority },
+      });
     }
   }
 
