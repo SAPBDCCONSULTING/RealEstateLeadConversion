@@ -188,7 +188,7 @@ export class FollowupService {
 
     let nudgeText = '';
     if (step === 1) {
-      nudgeText = `Namaste ${buyerName}! Just following up to see if you had any questions regarding ${projectName}${config ? ` (${config})` : ''}, or if you would like me to share the detailed floor plans and brochure?`;
+      nudgeText = `Hello ${buyerName}! Just following up to see if you had any questions regarding ${projectName}${config ? ` (${config})` : ''}, or if you would like me to share the detailed floor plans and brochure?`;
       // Schedule Step 2 after Step 1 is sent
       await this.scheduleFollowUp({
         conversationId,

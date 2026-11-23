@@ -39,7 +39,7 @@ export class VisitService {
     const dayAfter = new Date();
     dayAfter.setDate(dayAfter.getDate() + 2);
 
-    const formatDate = (d: Date) => d.toLocaleDateString('en-IN', { weekday: 'short', month: 'short', day: 'numeric' });
+    const formatDate = (d: Date) => d.toLocaleDateString('en-AE', { timeZone: 'Asia/Dubai', weekday: 'short', month: 'short', day: 'numeric' });
 
     return [
       { slot: `${formatDate(tomorrow)} at 11:00 AM`, label: `Tomorrow 11:00 AM` },
@@ -134,7 +134,7 @@ export class VisitService {
         `Project: ${lead.project?.name || 'Project'}`,
         `Lead: ${lead.contact.name || 'Buyer'} (${lead.contact.phone})`,
         `BHK: ${lead.qualificationProfile?.configuration || 'Not specified'} | Budget: ${lead.qualificationProfile?.budget || 'Not specified'}`,
-        `Slot Requested: ${slotDate.toLocaleString('en-IN')}`,
+        `Slot Requested: ${slotDate.toLocaleString('en-AE', { timeZone: 'Asia/Dubai' })}`,
         ``,
         `👉 To confirm: Reply "CONFIRM ${visitRequest.id}" or click:`,
         `${quickConfirmUrl}`,
@@ -219,7 +219,7 @@ export class VisitService {
       `🎉 *Site Visit Confirmed!*`,
       `We look forward to hosting you at *${request.project.name}*!`,
       ``,
-      `📅 *Date & Time*: ${scheduledAt.toLocaleString('en-IN')}`,
+      `📅 *Date & Time*: ${scheduledAt.toLocaleString('en-AE', { timeZone: 'Asia/Dubai' })}`,
       `📍 *Location*: ${locationName}`,
       `🗺️ *Map*: ${mapsLink}`,
       `👤 *Your Sales Consultant*: ${repName} (${repPhone})`,
@@ -260,7 +260,7 @@ export class VisitService {
 
     // Notify buyer offering new slots
     const buyerMessage = [
-      `Namaste ${request.lead.contact.name || ''}!`,
+      `Hello ${request.lead.contact.name || ''}!`,
       `The requested slot for *${request.project.name}* is currently occupied by another private tour.`,
       `Would another time work for you? Please let us know your preferred morning or afternoon window!`,
     ].join('\n');
@@ -361,7 +361,8 @@ export class VisitService {
     const repPhone = visit.assignedTo?.phone || 'our site helpline';
     const location = visit.project.location || 'Site Office';
     const mapsLink = `https://maps.google.com/?q=${encodeURIComponent(`${visit.project.name} ${visit.project.city || ''}`)}`;
-    const formattedTime = visit.scheduledAt.toLocaleString('en-IN', {
+    const formattedTime = visit.scheduledAt.toLocaleString('en-AE', {
+      timeZone: 'Asia/Dubai',
       weekday: 'short',
       month: 'short',
       day: 'numeric',
@@ -372,7 +373,7 @@ export class VisitService {
     if (type === '24h') {
       const msg = [
         `📅 *Site Visit Reminder (Tomorrow)*`,
-        `Namaste ${buyerName}! This is a friendly reminder for your scheduled visit to *${projectName}* tomorrow at *${formattedTime}*.`,
+        `Hello ${buyerName}! This is a friendly reminder for your scheduled visit to *${projectName}* tomorrow at *${formattedTime}*.`,
         ``,
         `📍 *Location*: ${location}`,
         `👤 *Host*: ${repName} (${repPhone})`,
@@ -487,7 +488,7 @@ export class VisitService {
           visitId: visit.id,
           type: BillingEventType.VISIT_FEE,
           amount: 500, // standard billable visit fee
-          currency: 'INR',
+          currency: 'AED',
           status: BillingEventStatus.PENDING,
         },
       });
@@ -534,7 +535,7 @@ export class VisitService {
 
     // 2. Automated Recovery WhatsApp to Buyer
     const recoveryMsg = [
-      `Namaste ${visit.lead.contact.name || ''}!`,
+      `Hello ${visit.lead.contact.name || ''}!`,
       `We missed you today for your scheduled tour of *${visit.project.name}*!`,
       `We understand that unexpected plans or commitments come up.`,
       ``,

@@ -1,3 +1,4 @@
+import { UaeModule } from './modules/uae/uae.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { DatabaseModule } from './modules/database/database.module';
@@ -34,6 +35,7 @@ import { AnalyticsModule } from './modules/analytics/analytics.module';
 
     // Feature modules
     AuthModule,
+    UaeModule,
     LeadModule,
     ConversationModule,
     QualificationModule,

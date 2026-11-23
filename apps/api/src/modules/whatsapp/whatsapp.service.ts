@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import * as crypto from 'crypto';
 
 export interface WhatsAppInboundMessage {
-  from: string;           // Phone number in E.164 format (e.g. "+919876543210")
+  from: string;           // Phone number in E.164 format (e.g. "+971500000000")
   senderName?: string;
   messageId: string;
   timestamp: string;
@@ -54,7 +54,7 @@ export class WhatsAppService {
     // 1. Simulation Payload
     if (body.source === 'simulator' || body.simulated) {
       return {
-        from: String(body.from || '+919876543210'),
+        from: String(body.from || '+971500000000'),
         senderName: body.name ? String(body.name) : 'Lead Buyer',
         messageId: `sim_${Date.now()}_${Math.random().toString(36).substring(7)}`,
         timestamp: new Date().toISOString(),

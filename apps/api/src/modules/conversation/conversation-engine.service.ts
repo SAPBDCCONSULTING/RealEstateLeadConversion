@@ -95,6 +95,9 @@ export class ConversationEngineService {
     await this.followupService.cancelFollowUps(conversationId);
 
     const lower = inboundText.trim().toLowerCase();
+    const requestedLanguage = /^(arabic|العربية)$/i.test(lower) ? 'ar' : /^(hindi|हिन्दी|हिंदी)$/i.test(lower) ? 'hi' : /^english$/i.test(lower) ? 'en' : undefined;
+    if (requestedLanguage) { conversation.language = requestedLanguage; await this.prisma.conversation.update({ where: { id: conversationId }, data: { language: requestedLanguage } }); }
+
 
     // 2. Guardrail: Opt-Out / DND Handling (FR-5.3)
     if (this.isOptOutIntent(lower)) {
@@ -152,8 +155,8 @@ export class ConversationEngineService {
       return escalationReply;
     }
 
-    const localReply = this.guardrails.localReply(inboundText, conversation.lead.project?.name || 'our project', conversation.messageCount <= 1);
-    const faqReply = !localReply && conversation.lead.projectId
+    const localReply = conversation.language === 'en' || !conversation.language ? this.guardrails.localReply(inboundText, conversation.lead.project?.name || 'our project', conversation.messageCount <= 1) : undefined;
+    const faqReply = (!conversation.language || conversation.language === 'en') && !localReply && conversation.lead.projectId
       ? await this.knowledgeService.findDirectAnswer(conversation.lead.projectId, inboundText) : undefined;
     if (localReply || faqReply) {
       const reply = localReply || `${conversation.messageCount <= 1 ? `I am Priya, the AI sales assistant for ${conversation.lead.project?.name || 'our project'}. ` : ''}${faqReply}`;
@@ -214,6 +217,7 @@ export class ConversationEngineService {
     // 10. Generate AI Reply
     const project = conversation.lead.project;
     const aiResponse = await this.aiService.generateReply({
+      language: conversation.language,
       projectName: project?.name || 'our luxury residential community',
       developerName: project?.tenant?.name || 'the developer',
       reraNumber: project?.reraId || undefined,
@@ -224,7 +228,7 @@ export class ConversationEngineService {
     });
 
     // 11. Dispatch Outbound Reply
-    await this.dispatchReply(conversationId, senderPhone, aiResponse.reply);
+    await this.dispatchReply(conversationId, senderPhone, aiResponse.reply, { responseSource: aiResponse.responseSource, qualityFlag: aiResponse.qualityFlag });
 
     // 12. Schedule Automated Follow-up Nudge for Silent Buyer (FR-5.1)
     await this.followupService.scheduleFollowUp({
@@ -239,14 +243,14 @@ export class ConversationEngineService {
   /**
    * Creates outbound message in DB and enqueues to outbound WhatsApp queue
    */
-  private async dispatchReply(conversationId: string, toPhone: string, text: string) {
+  private async dispatchReply(conversationId: string, toPhone: string, text: string, quality: Record<string, unknown> = {}) {
     const outboundMsg = await this.conversationService.addMessage({
       conversationId,
       direction: MessageDirection.OUTBOUND,
       sender: MessageSender.AI_AGENT,
       contentType: ContentType.TEXT,
       content: text,
-      metadata: { status: 'QUEUED_FOR_DELIVERY' },
+      metadata: { status: 'QUEUED_FOR_DELIVERY', ...JSON.parse(JSON.stringify(quality)) },
     });
 
     try {
@@ -297,7 +301,7 @@ export class ConversationEngineService {
       return ConversationState.VISIT_PROPOSAL;
     }
 
-    if (text.includes('2bhk') || text.includes('3bhk') || text.includes('bhk') || text.includes('budget') || text.includes('crore') || text.includes('lakh')) {
+    if (text.includes('2bhk') || text.includes('3bhk') || text.includes('bhk') || text.includes('budget') || text.includes('aed') || text.includes('bedroom') || text.includes('studio')) {
       return ConversationState.QUALIFYING;
     }
 

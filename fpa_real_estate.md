@@ -1,3 +1,5 @@
+> Historical India implementation reference. For the UAE branch, use [the UAE migration guide](docs/uae-migration.md).
+
 # Real Estate Lead Conversion Agent — Architecture & Execution Guide
 
 ---

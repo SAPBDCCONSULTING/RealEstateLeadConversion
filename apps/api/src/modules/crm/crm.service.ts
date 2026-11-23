@@ -74,6 +74,7 @@ export class CrmService {
             score: lead.qualificationProfile.score,
             scoreReason: lead.qualificationProfile.scoreReason,
             budget: lead.qualificationProfile.budget,
+            budgetMin: lead.qualificationProfile.budgetMin, budgetMax: lead.qualificationProfile.budgetMax, currency: lead.qualificationProfile.currency, propertyPreference: lead.qualificationProfile.propertyPreference,
             configuration: lead.qualificationProfile.configuration,
             purchaseTimeline: lead.qualificationProfile.purchaseTimeline,
             purpose: lead.qualificationProfile.purpose,

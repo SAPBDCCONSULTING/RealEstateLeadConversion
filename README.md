@@ -1,6 +1,6 @@
 # Real Estate Lead Conversion Agent
 
-An AI-powered lead conversion platform for the Indian real estate market. Automates lead qualification, property information sharing, and site-visit scheduling via Website Chat and WhatsApp.
+An AI-powered lead conversion platform for the UAE real estate POC. Automates lead qualification, property information sharing, and site-visit scheduling via Website Chat and WhatsApp.
 
 > 📖 **Key Documentation:**
 > * **[Proof of Concept (POC) Overview](./POC_OVERVIEW.md)** — Executive summary, 5-tier guardrails, RERA grounding, CRM sync, and demo script.
@@ -17,6 +17,10 @@ An AI-powered lead conversion platform for the Indian real estate market. Automa
 | AI          | OpenAI GPT-4o-mini / GPT-4o  |
 | WhatsApp    | Gupshup / Meta Cloud API     |
 | ORM         | Prisma                        |
+
+## UAE branch
+
+See [UAE migration and POC guide](docs/uae-migration.md) for setup, synthetic-data disclosure, accounts, validation and pending work. This branch seeds 35 fictional properties for five example developers. WhatsApp QR is deferred. Older India documents are historical references.
 
 ## Prerequisites
 

@@ -1,3 +1,4 @@
+import { normalizePhone, resolveUaeProject } from '../market/uae';
 import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
@@ -230,7 +231,7 @@ export class WebhookService {
     this.logger.log(`✅ Created Portal lead from ${parsed.portal}: ${lead.id} (${parsed.phone}, ${parsed.name || 'Buyer'})`);
 
     // 2. Trigger WhatsApp outreach within 60s (FR-1.2, FR-1.4)
-    const portalName = parsed.portal === '99acres' ? '99acres' : parsed.portal === 'magicbricks' ? 'MagicBricks' : parsed.portal === 'housing' ? 'Housing.com' : 'the property portal';
+    const portalName = parsed.portal === 'bayut' ? 'Bayut' : parsed.portal === 'propertyfinder' ? 'Property Finder' : parsed.portal === 'dubizzle' ? 'Dubizzle' : parsed.portal === '99acres' ? '99acres' : parsed.portal === 'magicbricks' ? 'MagicBricks' : parsed.portal === 'housing' ? 'Housing.com' : 'the property portal';
     const outreachMessage = [
       `Hello ${parsed.name || 'there'}! 👋`,
       `We received your inquiry regarding *${project?.name || 'our property'}* on ${portalName}.`,
@@ -380,59 +381,14 @@ export class WebhookService {
     };
   }
 
-  private normalizePhone(raw?: string): string | undefined {
-    if (!raw) return undefined;
-    const digits = raw.replace(/\D/g, '');
-    if (digits.length === 10 && /^[6-9]/.test(digits)) {
-      return `+91${digits}`;
-    }
-    if (digits.length === 12 && digits.startsWith('91')) {
-      return `+${digits}`;
-    }
-    if (digits.length === 11 && digits.startsWith('0')) {
-      return `+91${digits.substring(1)}`;
-    }
-    return raw.startsWith('+') ? raw : `+${digits}`;
-  }
+  private normalizePhone(raw?: string): string | undefined { return raw ? normalizePhone(raw) : undefined; }
 
   private async resolveTenantAndProject(providedTenantId?: string, projectHint?: string) {
-    let tenantId = providedTenantId;
-    let project = null;
-
-    // 1. If project hint given, check if it matches a project across any tenant
-    if (projectHint) {
-      project = await this.prisma.project.findFirst({
-        where: {
-          name: { contains: projectHint, mode: 'insensitive' },
-        },
-      });
-      if (project) {
-        tenantId = project.tenantId;
-      } else {
-        const lowerHint = projectHint.toLowerCase();
-        if (lowerHint.includes('delhi') || lowerHint.includes('midtown') || lowerHint.includes('moti nagar') || lowerHint.includes('dlf')) {
-          const delhiTenant = await this.prisma.tenant.findUnique({ where: { slug: 'dlf-delhi' } });
-          if (delhiTenant) tenantId = delhiTenant.id;
-        } else if (lowerHint.includes('gurgaon') || lowerHint.includes('gurugram') || lowerHint.includes('signature') || lowerHint.includes('79b')) {
-          const ggmTenant = await this.prisma.tenant.findUnique({ where: { slug: 'signature-global' } });
-          if (ggmTenant) tenantId = ggmTenant.id;
-        }
-      }
-    }
-
-    // 2. Fallback to provided or first tenant
-    if (!tenantId) {
-      const tenant = await this.prisma.tenant.findFirst({ orderBy: { createdAt: 'asc' } });
-      if (!tenant) throw new Error('No tenant found in database');
-      tenantId = tenant.id;
-    }
-
-    if (!project) {
-      project = await this.prisma.project.findFirst({ where: { tenantId } });
-    }
-
-    return { tenantId, project };
+    const resolved = await resolveUaeProject(this.prisma, providedTenantId, undefined, projectHint);
+    const project = resolved.projectId ? await this.prisma.project.findUnique({ where: { id: resolved.projectId } }) : null;
+    return { tenantId: resolved.tenantId, project };
   }
+
 
   /** Get recent webhook events */
   async getRecentEvents(limit = 50) {

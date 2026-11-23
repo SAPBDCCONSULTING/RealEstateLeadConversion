@@ -77,6 +77,7 @@ export class QualificationService {
       create: {
         leadId,
         budget: extracted.budget || null,
+        budgetMin: extracted.budgetMin, budgetMax: extracted.budgetMax, currency: 'AED', propertyPreference: extracted.propertyPreference,
         configuration: extracted.configuration || null,
         preferredLocation: extracted.preferredLocation || null,
         purchaseTimeline: extracted.purchaseTimeline || null,
@@ -91,6 +92,7 @@ export class QualificationService {
       },
       update: {
         budget: extracted.budget || undefined,
+        budgetMin: extracted.budgetMin ?? undefined, budgetMax: extracted.budgetMax ?? undefined, propertyPreference: extracted.propertyPreference || undefined,
         configuration: extracted.configuration || undefined,
         preferredLocation: extracted.preferredLocation || undefined,
         purchaseTimeline: extracted.purchaseTimeline || undefined,
@@ -104,6 +106,8 @@ export class QualificationService {
         rawData: extracted as unknown as Prisma.InputJsonValue,
       },
     });
+
+    await this.prisma.auditLog.create({ data: { tenantId: lead.tenantId, entityType: 'Lead', entityId: leadId, action: 'QUALIFICATION_UPDATED', details: { score, completeness, budget: profile.budget, propertyPreference: profile.propertyPreference } } });
 
     // 5. Update Lead Status
     let nextLeadStatus = lead.status;
@@ -151,14 +155,16 @@ export class QualificationService {
 
     // Budget match (+3)
     if (profile.budget) {
-      scoreWeight += 3;
-      reasons.push(`Budget specified (${profile.budget})`);
+      const prices = Array.isArray(project?.configurations) ? project.configurations.map((c: any) => Number(c.startingPrice)).filter((n: number) => Number.isFinite(n) && n > 0) : [];
+      const fits = !prices.length || !profile.budgetMax || profile.budgetMax >= Math.min(...prices);
+      scoreWeight += fits ? 3 : 0;
+      reasons.push(fits ? `Budget specified (${profile.budget})` : 'Budget is below this project’s starting price');
     }
 
     // Timeline (+3 for immediate/near-term, +1 for medium term)
     if (profile.purchaseTimeline) {
       const lowerT = profile.purchaseTimeline.toLowerCase();
-      if (lowerT.includes('immediate') || lowerT.includes('1-3') || lowerT.includes('month')) {
+      if (lowerT.includes('immediate') || lowerT.includes('1-3') || lowerT.includes('this month') || lowerT.includes('next month')) {
         scoreWeight += 3;
         reasons.push('Immediate or near-term purchase timeline');
       } else if (lowerT.includes('6') || lowerT.includes('year')) {

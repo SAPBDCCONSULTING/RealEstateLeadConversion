@@ -1,9 +1,11 @@
+import { parseAedBudget, DUBAI_AREAS } from '../market/uae';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import OpenAI from 'openai';
 import { SYSTEM_PROMPT_V1, QUALIFICATION_EXTRACTION_PROMPT } from './prompts/system-prompt.v1';
 
 export interface ConversationContext {
+  language?: string;
   projectName?: string;
   developerName?: string;
   reraNumber?: string;
@@ -15,6 +17,8 @@ export interface ConversationContext {
 }
 
 export interface AIResponse {
+  responseSource?: string;
+  qualityFlag?: string;
   reply: string;
   extractedData?: Record<string, unknown>;
   suggestedAction?: string;
@@ -22,6 +26,9 @@ export interface AIResponse {
 }
 
 export interface ExtractedBuyerProfile {
+  budgetMin?: number | null;
+  budgetMax?: number | null;
+  propertyPreference?: string | null;
   budget?: string | null;
   configuration?: string | null;
   preferredLocation?: string | null;
@@ -48,8 +55,8 @@ export class AIService {
     this.apiKey = this.configService.get<string>('OPENAI_API_KEY', '');
     this.baseUrl = this.configService.get<string>('OPENAI_BASE_URL', '');
     this.model = this.configService.get<string>('OPENAI_MODEL', 'gpt-4o-mini');
-    const configuredTokens = Number(this.configService.get('OPENAI_MAX_TOKENS', 250));
-    this.maxTokens = Number.isFinite(configuredTokens) ? Math.max(1, Math.min(250, configuredTokens)) : 250;
+    const configuredTokens = Number(this.configService.get('OPENAI_MAX_TOKENS', 1200));
+    this.maxTokens = Number.isFinite(configuredTokens) ? Math.max(1, Math.min(4096, configuredTokens)) : 1200;
 
     if (this.isKeyConfigured(this.apiKey)) {
       this.openai = new OpenAI({
@@ -84,23 +91,27 @@ export class AIService {
           ],
         });
 
-        const reply = completion.choices[0]?.message?.content ?? '';
+        const reply = completion.choices[0]?.message?.content?.trim() || '';
+        if (!reply) return { ...this.getFallbackReply(context), responseSource: 'FALLBACK', qualityFlag: 'EMPTY_MODEL_REPLY' };
         return {
           reply,
+          responseSource: 'MODEL',
+          qualityFlag: completion.choices[0]?.finish_reason === 'length' ? 'TRUNCATED' : /don.t have|cannot verify|can.t verify|not in.*knowledge/i.test(reply) ? 'MISSING_KNOWLEDGE' : undefined,
           confidence: 1.0,
         };
       } catch (error: any) {
         this.logger.error(`OpenAI/OpenRouter API error: ${error?.message || error}`);
-        return this.getFallbackReply(context);
+        return { ...this.getFallbackReply(context), responseSource: 'FALLBACK', qualityFlag: 'FALLBACK' };
       }
     }
 
-    return this.getFallbackReply(context);
+    return { ...this.getFallbackReply(context), responseSource: 'FALLBACK', qualityFlag: 'FALLBACK' };
   }
 
   /** Build system prompt with project grounding and knowledge context */
   private buildSystemMessage(context: ConversationContext): string {
     let base = context.systemPrompt || SYSTEM_PROMPT_V1;
+    base += `\nReply in ${context.language === 'ar' ? 'Arabic' : context.language === 'hi' ? 'Hindi' : 'English'}. All times are Dubai local time. The supplied catalogue contains synthetic POC properties; do not present them as real offers.`;
     base = base
       .replace(/{projectName}/g, context.projectName || 'our premium residential project')
       .replace(/{developerName}/g, context.developerName || 'the developer')
@@ -137,7 +148,7 @@ export class AIService {
         const response = await this.openai.chat.completions.create({
           model: this.model,
           temperature: 0.1,
-          max_tokens: 350,
+          max_tokens: Number(this.configService.get('OPENAI_EXTRACTION_MAX_TOKENS', 1000)),
           response_format: { type: 'json_object' },
           messages: [
             { role: 'system', content: QUALIFICATION_EXTRACTION_PROMPT },
@@ -151,7 +162,10 @@ export class AIService {
         const rawContent = response.choices[0]?.message?.content;
         if (rawContent) {
           const parsed = JSON.parse(rawContent) as ExtractedBuyerProfile;
-          return this.mergeProfile(existingData as ExtractedBuyerProfile, parsed);
+          const merged = this.mergeProfile(existingData as ExtractedBuyerProfile, parsed);
+          const numeric = parseAedBudget(merged.budget || '');
+          if (numeric) Object.assign(merged, numeric);
+          return merged;
         }
       } catch (err: any) {
         this.logger.warn(`LLM qualification extraction failed, falling back to rule-based parser: ${err?.message}`);
@@ -168,6 +182,9 @@ export class AIService {
   ): ExtractedBuyerProfile {
     return {
       budget: incoming.budget || existing.budget || null,
+      budgetMin: incoming.budgetMin ?? existing.budgetMin ?? null,
+      budgetMax: incoming.budgetMax ?? existing.budgetMax ?? null,
+      propertyPreference: incoming.propertyPreference || existing.propertyPreference || null,
       configuration: incoming.configuration || existing.configuration || null,
       preferredLocation: incoming.preferredLocation || existing.preferredLocation || null,
       purchaseTimeline: incoming.purchaseTimeline || existing.purchaseTimeline || null,
@@ -182,7 +199,7 @@ export class AIService {
   }
 
   /**
-   * Heuristic rules for Indian Real Estate terms
+   * Heuristic fallback for UAE buyer requirements
    */
   private ruleBasedExtraction(
     messages: Array<{ role: 'user' | 'assistant' | 'system'; content: string }>,
@@ -196,16 +213,19 @@ export class AIService {
     const profile: ExtractedBuyerProfile = { ...(existing as ExtractedBuyerProfile) };
 
     // BHK matching (e.g. "2bhk", "3 bhk", "4 bedroom")
-    const bhkMatch = userTexts.match(/([1-5])\s*(bhk|bedroom|rk)/i);
+    const bhkMatch = userTexts.match(/([1-5])\s*(bhk|bedrooms?|br|rk)/i);
     if (bhkMatch) {
-      profile.configuration = `${bhkMatch[1]}BHK`;
+      profile.configuration = `${bhkMatch[1]} Bedroom`;
     }
 
+    if (/\bstudio\b/i.test(userTexts)) profile.configuration = 'Studio';
     // Budget matching (e.g. "1.5 cr", "80 lakhs", "under 1 crore", "2cr")
-    const budgetMatch = userTexts.match(/(\d+(?:\.\d+)?)\s*(cr|crore|lakh|lac|l)/i);
-    if (budgetMatch) {
-      profile.budget = `${budgetMatch[1]} ${budgetMatch[2].toLowerCase()}`;
-    }
+    const budget = [...messages].reverse().filter(m => m.role === 'user').map(m => parseAedBudget(m.content)).find(Boolean);
+    if (budget) Object.assign(profile, budget);
+    const area = DUBAI_AREAS.find(a => userTexts.includes(a.toLowerCase()));
+    if (area) profile.preferredLocation = area;
+    if (/\b(off[ -]?plan)\b/i.test(userTexts)) profile.propertyPreference = 'OFF_PLAN';
+    else if (/\b(ready|completed)\b/i.test(userTexts)) profile.propertyPreference = 'READY';
 
     // Timeline matching
     if (userTexts.includes('immediate') || userTexts.includes('ready to move') || userTexts.includes('this month') || userTexts.includes('jaldi')) {
@@ -226,7 +246,7 @@ export class AIService {
     // Financing matching
     if (userTexts.includes('pre-approved') || userTexts.includes('pre approved')) {
       profile.financingStatus = 'PRE_APPROVED';
-    } else if (userTexts.includes('loan') || userTexts.includes('emi') || userTexts.includes('finance')) {
+    } else if (userTexts.includes('loan') || userTexts.includes('emi') || userTexts.includes('finance') || userTexts.includes('mortgage')) {
       profile.financingStatus = 'LOAN_NEEDED';
     } else if (userTexts.includes('cash') || userTexts.includes('self fund') || userTexts.includes('own fund')) {
       profile.financingStatus = 'CASH';
@@ -237,6 +257,8 @@ export class AIService {
 
   /** Smart fallback reply when LLM key is absent or credit exhausted */
   private getFallbackReply(context: ConversationContext): AIResponse {
+    if (context.language === 'ar') return { reply: 'أنا المساعد العقاري الآلي. يمكنني توصيلك بمستشار للتحقق من التفاصيل أو ترتيب زيارة.', responseSource: 'FALLBACK', qualityFlag: 'FALLBACK' };
+    if (context.language === 'hi') return { reply: 'मैं AI प्रॉपर्टी सहायक हूँ। जानकारी की पुष्टि या साइट विज़िट के लिए मैं आपको सलाहकार से जोड़ सकता हूँ।', responseSource: 'FALLBACK', qualityFlag: 'FALLBACK' };
     const lastUserMsg = [...context.messages].reverse().find((m) => m.role === 'user')?.content.toLowerCase() || '';
 
     if (lastUserMsg.includes('price') || lastUserMsg.includes('cost') || lastUserMsg.includes('rate') || lastUserMsg.includes('bhk')) {
@@ -256,7 +278,7 @@ export class AIService {
     }
 
     return {
-      reply: `Namaste! I am Priya, your AI sales assistant for ${context.projectName || 'our project'}. How can I assist you with project configurations, pricing, or scheduling a site visit today?`,
+      reply: `${context.isFirstMessage ? 'Hello! I am Priya, your AI sales assistant. ' : ''}I can help with ${context.projectName || 'the project'}. Would you like property details or a consultant to arrange a viewing?`,
       confidence: 0.7,
     };
   }

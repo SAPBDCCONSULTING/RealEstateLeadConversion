@@ -1,4 +1,5 @@
 'use client';
+import UaeOperations from '../../components/UaeOperations';
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
@@ -46,6 +47,7 @@ export default function AdminDashboard() {
   const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
   // Auth State
+  const adminFetch = (url: string, init: RequestInit = {}) => fetch(url, { ...init, headers: { ...init.headers, ...(typeof window !== 'undefined' && localStorage.getItem('lca_access_token') ? { Authorization: `Bearer ${localStorage.getItem('lca_access_token')}` } : {}) } });
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [loginEmail, setLoginEmail] = useState('');
@@ -114,7 +116,7 @@ export default function AdminDashboard() {
   useEffect(() => {
     async function loadTenants() {
       try {
-        const res = await fetch(`${apiBaseUrl}/tenants`);
+        const res = await adminFetch(`${apiBaseUrl}/tenants`);
         if (res.ok) {
           const data = await res.json();
           setTenants(data);
@@ -147,8 +149,8 @@ export default function AdminDashboard() {
     try {
       // Always fetch overview and inbox counts to keep sidebar badges live
         const [overviewRes, inboxRes] = await Promise.all([
-        fetch(`${apiBaseUrl}/analytics/overview${tenantParam}`).catch(() => null),
-        fetch(`${apiBaseUrl}/conversations/inbox${tenantParam}`).catch(() => null),
+        adminFetch(`${apiBaseUrl}/analytics/overview${tenantParam}`).catch(() => null),
+        adminFetch(`${apiBaseUrl}/conversations/inbox${tenantParam}`).catch(() => null),
       ]);
 
       if (overviewRes && overviewRes.ok) {
@@ -164,12 +166,12 @@ export default function AdminDashboard() {
 
       if (activeTab === 'dashboard') {
         const [fRes, sRes, teamRes, leadsRes, visitsRes, chartsRes] = await Promise.all([
-          fetch(`${apiBaseUrl}/analytics/funnel${tenantParam}`).catch(() => null),
-          fetch(`${apiBaseUrl}/analytics/performance${tenantParam}`).catch(() => null),
-          fetch(`${apiBaseUrl}/analytics/sales-team${tenantParam}`).catch(() => null),
-          fetch(`${apiBaseUrl}/leads${tenantParam}`).catch(() => null),
-          fetch(`${apiBaseUrl}/visits${tenantParam}`).catch(() => null),
-          fetch(`${apiBaseUrl}/analytics/dashboard-charts${tenantParam}`).catch(() => null),
+          adminFetch(`${apiBaseUrl}/analytics/funnel${tenantParam}`).catch(() => null),
+          adminFetch(`${apiBaseUrl}/analytics/performance${tenantParam}`).catch(() => null),
+          adminFetch(`${apiBaseUrl}/analytics/sales-team${tenantParam}`).catch(() => null),
+          adminFetch(`${apiBaseUrl}/leads${tenantParam}`).catch(() => null),
+          adminFetch(`${apiBaseUrl}/visits${tenantParam}`).catch(() => null),
+          adminFetch(`${apiBaseUrl}/analytics/dashboard-charts${tenantParam}`).catch(() => null),
         ]);
         if (fRes && fRes.ok) setFunnelData(await fRes.json());
         if (chartsRes && chartsRes.ok) setDashboardCharts(await chartsRes.json());
@@ -184,13 +186,13 @@ export default function AdminDashboard() {
           setVisitsList(Array.isArray(vData) ? vData : vData.visits || []);
         }
       } else if (activeTab === 'leads') {
-        const res = await fetch(`${apiBaseUrl}/leads${tenantParam}`);
+        const res = await adminFetch(`${apiBaseUrl}/leads${tenantParam}`);
         if (res.ok) {
           const lData = await res.json();
           setLeadsList(Array.isArray(lData) ? lData : lData.data || lData.leads || []);
         }
       } else if (activeTab === 'conversations') {
-        const res = await fetch(`${apiBaseUrl}/conversations/inbox${tenantParam}`);
+        const res = await adminFetch(`${apiBaseUrl}/conversations/inbox${tenantParam}`);
         if (res.ok) {
           const data = await res.json();
           setInboxItems(data);
@@ -199,33 +201,33 @@ export default function AdminDashboard() {
           }
         }
       } else if (activeTab === 'visits') {
-        const res = await fetch(`${apiBaseUrl}/visits${tenantParam}`);
+        const res = await adminFetch(`${apiBaseUrl}/visits${tenantParam}`);
         if (res.ok) {
           const vData = await res.json();
           setVisitsList(Array.isArray(vData) ? vData : vData.visits || []);
         }
       } else if (activeTab === 'knowledge') {
-        const res = await fetch(`${apiBaseUrl}/projects${tenantParam}`);
+        const res = await adminFetch(`${apiBaseUrl}/projects${tenantParam}`);
         if (res.ok) setProjectsList(await res.json());
       } else if (activeTab === 'billing') {
         const [sumRes, evRes, invRes] = await Promise.all([
-          fetch(`${apiBaseUrl}/billing/summary${tenantParam}`).catch(() => null),
-          fetch(`${apiBaseUrl}/billing/events${tenantParam}`).catch(() => null),
-          fetch(`${apiBaseUrl}/billing/invoices${tenantParam}`).catch(() => null),
+          adminFetch(`${apiBaseUrl}/billing/summary${tenantParam}`).catch(() => null),
+          adminFetch(`${apiBaseUrl}/billing/events${tenantParam}`).catch(() => null),
+          adminFetch(`${apiBaseUrl}/billing/invoices${tenantParam}`).catch(() => null),
         ]);
         if (sumRes && sumRes.ok) setBillingSummary(await sumRes.json());
         if (evRes && evRes.ok) setBillingEvents(await evRes.json());
         if (invRes && invRes.ok) setInvoices(await invRes.json());
       } else if (activeTab === 'team') {
-        const res = await fetch(`${apiBaseUrl}/users${tenantParam}`);
+        const res = await adminFetch(`${apiBaseUrl}/users${tenantParam}`);
         if (res.ok) setUsersList(await res.json());
       } else if (activeTab === 'transcripts') {
         const queryParam = transcriptSearch ? `&query=${encodeURIComponent(transcriptSearch)}` : '';
-        const res = await fetch(`${apiBaseUrl}/conversations/transcripts${tenantParam}${queryParam}`);
+        const res = await adminFetch(`${apiBaseUrl}/conversations/transcripts${tenantParam}${queryParam}`);
         if (res.ok) setTranscripts(await res.json());
       } else if (activeTab === 'settings') {
         if (effectiveTenantId) {
-          const res = await fetch(`${apiBaseUrl}/tenants/${effectiveTenantId}`);
+          const res = await adminFetch(`${apiBaseUrl}/tenants/${effectiveTenantId}`);
           if (res.ok) {
             const t = await res.json();
             const s = t.settings || {};
@@ -247,7 +249,7 @@ export default function AdminDashboard() {
     setLoginLoading(true);
     setLoginError('');
     try {
-      const res = await fetch(`${apiBaseUrl}/auth/login`, {
+      const res = await adminFetch(`${apiBaseUrl}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
@@ -285,7 +287,7 @@ export default function AdminDashboard() {
   const selectInboxItem = async (chat: any) => {
     setSelectedChat(chat);
     try {
-      const res = await fetch(`${apiBaseUrl}/conversations/${chat.id}/messages`);
+      const res = await adminFetch(`${apiBaseUrl}/conversations/${chat.id}/messages`);
       if (res.ok) {
         setChatMessages(await res.json());
       }
@@ -296,14 +298,13 @@ export default function AdminDashboard() {
 
   const handleToggleTakeover = async (conversationId: string, currentAgentActive: boolean) => {
     try {
-      await fetch(`${apiBaseUrl}/conversations/${conversationId}/takeover`, {
-        method: 'POST',
+      await adminFetch(`${apiBaseUrl}/conversations/${conversationId}/${currentAgentActive ? 'handoff' : 'resume'}`, {
+        method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ isAgentActive: !currentAgentActive }),
       });
       loadTabData();
       if (selectedChat?.id === conversationId) {
-        const res = await fetch(`${apiBaseUrl}/conversations/${selectedChat.id}/messages`);
+        const res = await adminFetch(`${apiBaseUrl}/conversations/${selectedChat.id}/messages`);
         if (res.ok) setChatMessages(await res.json());
       }
     } catch (err) {
@@ -316,17 +317,17 @@ export default function AdminDashboard() {
     if (!selectedChat || !replyText.trim()) return;
 
     try {
-      await fetch(`${apiBaseUrl}/conversations/${selectedChat.id}/messages`, {
+      await adminFetch(`${apiBaseUrl}/conversations/${selectedChat.id}/messages`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           direction: 'OUTBOUND',
-          sender: 'SALES_REP',
+          sender: 'SALESPERSON',
           content: replyText.trim(),
         }),
       });
       setReplyText('');
-      const res = await fetch(`${apiBaseUrl}/conversations/${selectedChat.id}/messages`);
+      const res = await adminFetch(`${apiBaseUrl}/conversations/${selectedChat.id}/messages`);
       if (res.ok) setChatMessages(await res.json());
     } catch (err) {
       console.error('Error sending reply:', err);
@@ -339,7 +340,7 @@ export default function AdminDashboard() {
     setConfigSaveStatus('Saving...');
 
     try {
-      const res = await fetch(`${apiBaseUrl}/tenants/${effectiveTenantId}/settings`, {
+      const res = await adminFetch(`${apiBaseUrl}/tenants/${effectiveTenantId}/settings`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -371,7 +372,7 @@ export default function AdminDashboard() {
     try {
       const start = new Date(new Date().setDate(1)).toISOString();
       const end = new Date().toISOString();
-      await fetch(`${apiBaseUrl}/billing/invoices/generate`, {
+      await adminFetch(`${apiBaseUrl}/billing/invoices/generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -419,8 +420,8 @@ export default function AdminDashboard() {
     leads: ['Lead Management', 'View, filter, and manage all buyer leads'],
     conversations: ['Conversations & Live Inbox', 'Monitor AI chats and take over in real time'],
     visits: ['Site Visits', 'Schedule, confirm, and track property site visits'],
-    knowledge: ['Knowledge Base & Projects', 'Manage project FAQs and RERA configurations'],
-    billing: ['Billing & GST Invoices', '18% GST audit trail, billable visits, and monthly invoices'],
+    knowledge: ['Knowledge Base & Projects', 'Manage project FAQs and project information'],
+    billing: ['Billing & Tax Invoices', 'Configured tax audit trail, billable visits, and monthly invoices'],
     team: ['Team & Roles', 'Manage sales executives, managers, and access control'],
     transcripts: ['Transcripts Viewer', 'Searchable inquiry transcripts and message histories'],
     settings: ['Settings & System Health', 'Configure WhatsApp, AI models, operating hours, and live services'],
@@ -468,33 +469,6 @@ export default function AdminDashboard() {
             </p>
           </div>
 
-          <div className="mb-6">
-            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">
-              Quick developer sign-in
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => handleLogin('admin@signatureglobal.in', 'admin123')}
-                disabled={loginLoading}
-                className="p-3 rounded-lg border border-blue-200 bg-blue-50 text-left hover:bg-blue-100 disabled:opacity-60 transition-colors"
-              >
-                <span className="block text-sm font-semibold text-blue-900">Signature Global</span>
-                <span className="block text-xs text-blue-700 mt-0.5">Gurugram</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleLogin('admin@dlfmidtown.in', 'admin123')}
-                disabled={loginLoading}
-                className="p-3 rounded-lg border border-purple-200 bg-purple-50 text-left hover:bg-purple-100 disabled:opacity-60 transition-colors"
-              >
-                <span className="block text-sm font-semibold text-purple-900">DLF Luxury Homes</span>
-                <span className="block text-xs text-purple-700 mt-0.5">Delhi</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Manual Form */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -516,7 +490,7 @@ export default function AdminDashboard() {
                 required
                 value={loginEmail}
                 onChange={(e) => setLoginEmail(e.target.value)}
-                placeholder="e.g. admin@signatureglobal.in"
+                placeholder="e.g. admin@emaar.example.com"
                 className="w-full px-4 py-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition-all"
               />
             </div>
@@ -788,7 +762,7 @@ export default function AdminDashboard() {
                 activeTab === 'billing' ? 'text-emerald-900 font-semibold' : 'text-gray-700'
               }`}
             >
-              Billing & GST
+              Billing & Tax
             </span>
           </div>
 
@@ -910,7 +884,7 @@ export default function AdminDashboard() {
                   <option value="">🌐 All Developers (Aggregate)</option>
                   {tenants.map((t) => (
                     <option key={t.id} value={t.id}>
-                      {t.city === 'Delhi' ? '🏛️' : '🏢'} {t.name} ({t.city})
+                      🏢 {t.name} ({t.city})
                     </option>
                   ))}
                 </select>
@@ -918,7 +892,7 @@ export default function AdminDashboard() {
             ) : (
               <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-lg border border-gray-200 shadow-sm">
                 <span className="text-sm">
-                  {activeTenantObj?.city === 'Delhi' ? '🏛️' : '🏢'}
+                  🏢
                 </span>
                 <span className="text-xs font-semibold text-gray-800">
                   {activeTenantObj?.name || currentUser.tenant?.name || 'Developer Console'}
@@ -943,7 +917,7 @@ export default function AdminDashboard() {
               className="flex items-center gap-2 px-3 py-2 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700 shadow-sm transition-colors"
             >
               <i className="fa fa-external-link"></i>
-              <span>Visitor Chat Demo</span>
+              <span>Website Chat</span>
             </Link>
           </div>
         </header>
@@ -953,6 +927,7 @@ export default function AdminDashboard() {
         {/* =================================================================== */}
         {activeTab === 'dashboard' && (
           <div className="space-y-8">
+            <UaeOperations api={apiBaseUrl} tenantId={effectiveTenantId || undefined} />
             {/* 4 Stat KPI Cards */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
               {/* Card 1: Total Leads */}
@@ -1082,7 +1057,7 @@ export default function AdminDashboard() {
                             {l.name || l.contact?.name || 'Inquiring Buyer'}
                           </td>
                           <td className="py-3 text-gray-600 text-xs">
-                            {l.phone || l.contact?.phone || '+91 98XXX XXXXX'}
+                            {l.phone || l.contact?.phone || '+971 5X XXX XXXX'}
                           </td>
                           <td className="py-3 text-gray-600 text-xs">
                             {l.project?.name || l.project || activeTenantObj?.name || 'Project'}
@@ -1151,7 +1126,7 @@ export default function AdminDashboard() {
                       className="w-full py-2.5 px-3.5 bg-white border border-gray-200 rounded-lg text-left text-xs font-medium text-gray-700 hover:bg-gray-50 transition-colors flex items-center gap-2.5"
                     >
                       <i className="fa fa-file-invoice text-purple-600"></i>
-                      <span>Generate 18% GST Invoice</span>
+                      <span>Generate Invoice</span>
                     </button>
                   </div>
                 </div>
@@ -1278,9 +1253,9 @@ export default function AdminDashboard() {
                   <tbody className="divide-y divide-gray-100">
                     {filteredLeads.map((l: any, idx: number) => {
                       const name = l.name || l.contact?.name || 'Inquiring Buyer';
-                      const phone = l.phone || l.contact?.phone || '+91 98XXX XXXXX';
+                      const phone = l.phone || l.contact?.phone || '+971 5X XXX XXXX';
                       const proj = l.project?.name || l.project || activeTenantObj?.name || 'Project';
-                      const prof = l.profile || `${l.qualificationProfile?.bhk || '2/3BHK'} • ₹${l.qualificationProfile?.budgetMax ? l.qualificationProfile.budgetMax / 10000000 + ' Cr' : '1.5 Cr'} • ${l.qualificationProfile?.timeline || 'Immediate'}`;
+                      const prof = l.profile || `${l.qualificationProfile?.configuration || 'Not specified'} • ${l.qualificationProfile?.budget || 'Budget not specified'} • ${l.qualificationProfile?.purchaseTimeline || 'Timeline not specified'}`;
                       const score = l.qualificationProfile?.score || l.score;
                       const agent = l.assignedTo?.name || l.agent || 'Unassigned';
 
@@ -1564,25 +1539,7 @@ export default function AdminDashboard() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
-                    {(visitsList.length > 0
-                      ? visitsList
-                      : [
-                          {
-                            buyer: activeTenantObj?.city === 'Delhi' ? 'Vikramaditya Roy' : 'Rahul Sharma',
-                            property: activeTenantObj?.city === 'Delhi' ? 'DLF Midtown - Delhi' : 'Signature Global City 81',
-                            datetime: 'Tomorrow, 11:00 AM',
-                            status: 'CONFIRMED',
-                            agent: activeTenantObj?.city === 'Delhi' ? 'Ananya Verma' : 'Rohan Verma',
-                          },
-                          {
-                            buyer: activeTenantObj?.city === 'Delhi' ? 'Siddharth Oberoi' : 'Amit Singh',
-                            property: activeTenantObj?.city === 'Delhi' ? 'DLF One Midtown' : 'Signature Global Park',
-                            datetime: 'Saturday, 3:00 PM',
-                            status: 'PENDING',
-                            agent: activeTenantObj?.city === 'Delhi' ? 'Karan Joshi' : 'Sneha Rao',
-                          },
-                        ]
-                    ).map((v: any, idx: number) => (
+                    {(visitsList).map((v: any, idx: number) => (
                       <tr key={idx} className="hover:bg-gray-50/70 transition-colors">
                         <td className="p-3 font-semibold text-gray-800">
                           {v.buyer || v.lead?.contact?.name || 'Inquiring Buyer'}
@@ -1608,93 +1565,23 @@ export default function AdminDashboard() {
         )}
 
         {/* =================================================================== */}
-        {/* VIEW 5: KNOWLEDGE BASE & RERA PROJECTS                              */}
+        {/* VIEW 5: KNOWLEDGE BASE & PROJECTS                              */}
         {/* =================================================================== */}
         {activeTab === 'knowledge' && (
           <div className="space-y-6">
-            {/* Top Category Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
-                <div className="flex items-center gap-3 mb-2">
-                  <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-sm">
-                    ₹
-                  </div>
-                  <h4 className="font-semibold text-gray-800">Pricing & Payment Plans</h4>
-                </div>
-                <p className="text-xs text-gray-500">8 items configured • 6 approved</p>
-                <div className="flex gap-2 mt-3">
-                  <span className="bg-emerald-50 text-emerald-700 text-[11px] font-semibold px-2 py-0.5 rounded border border-emerald-200">
-                    Approved: 6
-                  </span>
-                  <span className="bg-gray-100 text-gray-600 text-[11px] font-semibold px-2 py-0.5 rounded">
-                    Pending: 2
-                  </span>
-                </div>
-              </div>
-
-              <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
-                <div className="flex items-center gap-3 mb-2">
-                  <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-sm">
-                    🏊
-                  </div>
-                  <h4 className="font-semibold text-gray-800">Amenities & Specifications</h4>
-                </div>
-                <p className="text-xs text-gray-500">5 items configured • 4 approved</p>
-                <div className="flex gap-2 mt-3">
-                  <span className="bg-emerald-50 text-emerald-700 text-[11px] font-semibold px-2 py-0.5 rounded border border-emerald-200">
-                    Approved: 4
-                  </span>
-                  <span className="bg-gray-100 text-gray-600 text-[11px] font-semibold px-2 py-0.5 rounded">
-                    Pending: 1
-                  </span>
-                </div>
-              </div>
-
-              <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
-                <div className="flex items-center gap-3 mb-2">
-                  <div className="w-8 h-8 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center font-bold text-sm">
-                    📜
-                  </div>
-                  <h4 className="font-semibold text-gray-800">Legal & RERA Compliance</h4>
-                </div>
-                <p className="text-xs text-gray-500">3 items configured • 3 approved</p>
-                <div className="flex gap-2 mt-3">
-                  <span className="bg-emerald-50 text-emerald-700 text-[11px] font-semibold px-2 py-0.5 rounded border border-emerald-200">
-                    Approved: 3
-                  </span>
-                  <span className="bg-gray-100 text-gray-600 text-[11px] font-semibold px-2 py-0.5 rounded">
-                    Pending: 0
-                  </span>
-                </div>
-              </div>
-            </div>
-
             {/* Active Projects Grid */}
             <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
               <h3 className="text-lg font-semibold text-gray-800 mb-4">
                 Configured Real Estate Projects
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {(projectsList.length > 0
-                  ? projectsList
-                  : [
-                      {
-                        id: 'proj-1',
-                        name: activeTenantObj?.city === 'Delhi' ? 'DLF One Midtown' : 'Signature Global City 81',
-                        reraId: activeTenantObj?.city === 'Delhi' ? 'DLRERA202100084' : 'RC/REP/HARERA/GGM/2021/45',
-                        city: activeTenantObj?.city || 'Gurugram',
-                        state: activeTenantObj?.state || 'Haryana',
-                        description: 'Premium residential apartments with world-class clubhouse and modern connectivity.',
-                        configurations: [{ type: '2 BHK', priceRange: '₹1.15 Cr' }, { type: '3 BHK', priceRange: '₹1.65 Cr' }],
-                      },
-                    ]
-                ).map((p: any) => (
+                {(projectsList).map((p: any) => (
                   <div key={p.id} className="p-5 rounded-xl border border-gray-200 bg-gray-50/50">
                     <div className="flex justify-between items-start">
                       <div>
                         <h4 className="font-bold text-gray-900 text-base">{p.name}</h4>
                         <p className="text-xs text-gray-500 mt-0.5">
-                          RERA ID: <strong className="text-gray-700">{p.reraId || 'Approved'}</strong> • {p.city}, {p.state}
+                          Project reference: <strong className="text-gray-700">{p.reraId || 'Not supplied'}</strong> • {p.city}, {p.state}
                         </p>
                       </div>
                       <span className="text-[11px] font-semibold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
@@ -1737,12 +1624,7 @@ export default function AdminDashboard() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 text-xs">
-                    {[
-                      { cat: 'Pricing', q: 'What is the price of 2BHK?', a: '2BHK apartments start at ₹1.15 Cr with covered parking included.', s: 'APPROVED' },
-                      { cat: 'Pricing', q: 'Are there any hidden charges?', a: 'No hidden charges. Applicable GST (18% on construction) and stamp duty extra.', s: 'APPROVED' },
-                      { cat: 'Amenities', q: 'Is there a swimming pool?', a: 'Yes, rooftop infinity swimming pool with kids wading pool.', s: 'APPROVED' },
-                      { cat: 'Legal & RERA', q: 'What is the RERA registration number?', a: activeTenantObj?.city === 'Delhi' ? 'DLRERA202100084 (Delhi RERA authority).' : 'RC/REP/HARERA/GGM/2021/45 (Gurugram RERA).', s: 'APPROVED' },
-                    ].map((k, i) => (
+                    {projectsList.flatMap(p => (p.knowledgeItems || []).map((k: any) => ({ cat: k.category, q: k.question, a: k.answer, s: k.isApproved ? 'APPROVED' : 'PENDING' }))).map((k, i) => (
                       <tr key={i} className="hover:bg-gray-50/70 transition-colors">
                         <td className="p-3 font-semibold text-gray-700">{k.cat}</td>
                         <td className="p-3 font-medium text-gray-900">{k.q}</td>
@@ -1760,7 +1642,7 @@ export default function AdminDashboard() {
         )}
 
         {/* =================================================================== */}
-        {/* VIEW 6: BILLING & GST INVOICES                                      */}
+        {/* VIEW 6: BILLING & Tax INVOICES                                      */}
         {/* =================================================================== */}
         {activeTab === 'billing' && (
           <div className="space-y-6">
@@ -1771,7 +1653,7 @@ export default function AdminDashboard() {
                   Billable Visits (This Month)
                 </p>
                 <h3 className="text-3xl font-bold text-gray-900 mt-1">
-                  {billingSummary?.totalBillableVisits ?? 4}
+                  {billingSummary?.totalVisitsCount ?? 0}
                 </h3>
                 <p className="text-xs text-gray-500 mt-2">Attended site visits verified</p>
               </div>
@@ -1781,19 +1663,19 @@ export default function AdminDashboard() {
                   Estimated Visit Fees
                 </p>
                 <h3 className="text-3xl font-bold text-emerald-700 mt-1">
-                  ₹{billingSummary?.totalVisitFees?.toLocaleString() ?? '10,000'}
+                  AED {billingSummary?.pendingVisitFees?.toLocaleString() ?? '0'}
                 </h3>
-                <p className="text-xs text-gray-500 mt-2">Before GST deduction</p>
+                <p className="text-xs text-gray-500 mt-2">Pending visit fees</p>
               </div>
 
               <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
                 <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                  Applicable GST (18%)
+                  Configured tax
                 </p>
                 <h3 className="text-3xl font-bold text-amber-700 mt-1">
-                  ₹{billingSummary?.estimatedGst?.toLocaleString() ?? '1,800'}
+                  AED {billingSummary?.estimatedGst?.toLocaleString() ?? '0'}
                 </h3>
-                <p className="text-xs text-amber-600 mt-2 font-medium">Standard Indian Tax</p>
+                <p className="text-xs text-amber-600 mt-2 font-medium">POC tax assumption; configure before use</p>
               </div>
 
               <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm flex flex-col justify-center">
@@ -1810,7 +1692,7 @@ export default function AdminDashboard() {
             {/* Invoices List */}
             <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
               <h3 className="text-lg font-semibold text-gray-800 mb-4">
-                Invoices with 18% GST (FR-9.3)
+                AED invoices
               </h3>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
@@ -1820,26 +1702,13 @@ export default function AdminDashboard() {
                       <th className="p-3">Period</th>
                       <th className="p-3">Visits</th>
                       <th className="p-3">Subtotal</th>
-                      <th className="p-3">18% GST</th>
-                      <th className="p-3">Total (₹)</th>
+                      <th className="p-3">Configured tax</th>
+                      <th className="p-3">Total (AED )</th>
                       <th className="p-3">Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 text-xs">
-                    {(invoices.length > 0
-                      ? invoices
-                      : [
-                          {
-                            id: 'inv-oct-2026',
-                            period: '01 Oct 2026 - 31 Oct 2026',
-                            visits: 4,
-                            subtotal: '₹10,000',
-                            gst: '₹1,800',
-                            total: '₹11,800',
-                            status: 'GENERATED',
-                          },
-                        ]
-                    ).map((inv: any, idx: number) => (
+                    {(invoices).map((inv: any, idx: number) => (
                       <tr key={idx} className="hover:bg-gray-50/70 transition-colors">
                         <td className="p-3 font-mono font-semibold text-gray-800">
                           {inv.id?.substring(0, 14)}
@@ -1848,9 +1717,9 @@ export default function AdminDashboard() {
                           {inv.period || `${new Date(inv.periodStart).toLocaleDateString()} - ${new Date(inv.periodEnd).toLocaleDateString()}`}
                         </td>
                         <td className="p-3 text-gray-800 font-semibold">{inv.visitCount || inv.visits}</td>
-                        <td className="p-3 text-gray-700">{inv.subtotal || `₹${inv.visitFeeTotal?.toLocaleString()}`}</td>
-                        <td className="p-3 text-amber-700 font-semibold">{inv.gst || `₹${inv.gstAmount?.toLocaleString()}`}</td>
-                        <td className="p-3 text-emerald-800 font-bold">{inv.total || `₹${inv.totalAmount?.toLocaleString()}`}</td>
+                        <td className="p-3 text-gray-700">{inv.subtotal || `AED ${inv.visitFeeTotal?.toLocaleString()}`}</td>
+                        <td className="p-3 text-amber-700 font-semibold">{inv.gst || `AED ${inv.gstAmount?.toLocaleString()}`}</td>
+                        <td className="p-3 text-emerald-800 font-bold">{inv.total || `AED ${inv.totalAmount?.toLocaleString()}`}</td>
                         <td className="p-3">
                           <span className="status-badge status-qualified">{inv.status}</span>
                         </td>
@@ -1883,14 +1752,7 @@ export default function AdminDashboard() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 text-xs">
-                    {(usersList.length > 0
-                      ? usersList
-                      : [
-                          { name: activeTenantObj?.city === 'Delhi' ? 'Priya Narang' : 'Rajesh Sharma', email: activeTenantObj?.city === 'Delhi' ? 'admin@dlfmidtown.in' : 'admin@signatureglobal.in', role: 'TENANT_ADMIN', isActive: true },
-                          { name: activeTenantObj?.city === 'Delhi' ? 'Ananya Verma' : 'Rohan Verma', email: 'sales1@developer.in', role: 'SALES_REP', isActive: true },
-                          { name: activeTenantObj?.city === 'Delhi' ? 'Karan Joshi' : 'Sneha Rao', email: 'sales2@developer.in', role: 'SALES_REP', isActive: true },
-                        ]
-                    ).map((u: any, idx: number) => (
+                    {(usersList).map((u: any, idx: number) => (
                       <tr key={idx} className="hover:bg-gray-50/70 transition-colors">
                         <td className="p-3 font-semibold text-gray-900 flex items-center gap-2.5">
                           <span className="w-7 h-7 rounded-full bg-emerald-100 text-emerald-700 font-bold flex items-center justify-center text-xs">
@@ -1944,20 +1806,7 @@ export default function AdminDashboard() {
               </div>
 
               <div className="space-y-4">
-                {(transcripts.length > 0
-                  ? transcripts
-                  : [
-                      {
-                        id: 'tr-1',
-                        channel: 'WHATSAPP',
-                        lead: { contact: { name: 'Rahul Sharma', phone: '+91 98765 43210' }, project: { name: 'Signature Global City 81' } },
-                        messages: [
-                          { sender: 'BUYER', content: 'What is the starting price for 2BHK?' },
-                          { sender: 'AI_AGENT', content: 'Namaste Rahul! 2BHK starts at ₹1.15 Cr. Would you like to schedule a site visit this Saturday?' },
-                        ],
-                      },
-                    ]
-                ).map((t: any) => (
+                {(transcripts).map((t: any) => (
                   <div key={t.id} className="p-4 rounded-xl border border-gray-200 bg-gray-50/50">
                     <div className="flex justify-between items-center mb-3">
                       <div className="font-semibold text-gray-900 text-sm">
@@ -2040,7 +1889,7 @@ export default function AdminDashboard() {
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">
-                        Operating Hours Start (IST)
+                        Operating Hours Start (Dubai)
                       </label>
                       <input
                         type="time"
@@ -2051,7 +1900,7 @@ export default function AdminDashboard() {
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">
-                        Operating Hours End (IST)
+                        Operating Hours End (Dubai)
                       </label>
                       <input
                         type="time"
@@ -2160,7 +2009,7 @@ export default function AdminDashboard() {
                   <div className="text-gray-500">
                     Region:{' '}
                     <strong className="text-gray-900">
-                      {activeTenantObj?.city || currentUser.tenant?.city || 'Delhi-NCR'}
+                      {activeTenantObj?.city || currentUser.tenant?.city || 'Dubai'}
                     </strong>
                   </div>
                 </div>

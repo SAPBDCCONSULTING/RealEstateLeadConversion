@@ -1,3 +1,4 @@
+import { normalizePhone, resolveUaeProject } from '../market/uae';
 import { Controller, Post, Get, Body, Query, Req, Res, Logger, HttpStatus, Inject, forwardRef } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { InjectQueue } from '@nestjs/bullmq';
@@ -106,34 +107,12 @@ export class WhatsAppController {
     this.logger.log(`[SIMULATOR] Inbound simulated message from ${body.from || 'test lead'}: "${body.text}"`);
 
     // Resolve tenant and project if not provided (Multi-tenant support)
-    let tenantId = body.tenantId;
-    let projectId = body.projectId;
-
-    if (!tenantId && body.text) {
-      const lower = body.text.toLowerCase();
-      if (lower.includes('delhi') || lower.includes('midtown') || lower.includes('moti nagar') || lower.includes('dlf')) {
-        const delhi = await this.prisma.tenant.findUnique({ where: { slug: 'dlf-delhi' } });
-        if (delhi) tenantId = delhi.id;
-      } else if (lower.includes('gurgaon') || lower.includes('gurugram') || lower.includes('signature') || lower.includes('79b')) {
-        const ggm = await this.prisma.tenant.findUnique({ where: { slug: 'signature-global' } });
-        if (ggm) tenantId = ggm.id;
-      }
-    }
-
-    if (!tenantId) {
-      const defaultTenant = await this.prisma.tenant.findFirst({ orderBy: { createdAt: 'asc' } });
-      tenantId = defaultTenant?.id;
-    }
-
-    if (!projectId && tenantId) {
-      const defaultProject = await this.prisma.project.findFirst({ where: { tenantId } });
-      projectId = defaultProject?.id;
-    }
+    const { tenantId, projectId } = await resolveUaeProject(this.prisma, body.tenantId, body.projectId, body.text);
 
     const simulatedPayload: Record<string, unknown> = {
       source: 'simulator',
       simulated: true,
-      from: body.from || '+919876543210',
+      from: normalizePhone(body.from || '+971500000000'),
       name: body.name || 'Test Buyer',
       text: body.text,
       tenantId,
