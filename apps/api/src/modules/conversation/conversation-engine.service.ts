@@ -1,3 +1,4 @@
+import { buyerText, requestsViewing } from '../market/buyer-language';
 import { GuardrailsService, shouldExtract, isOptOut, wantsHuman } from '../guardrails/guardrails.service';
 import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
@@ -116,7 +117,7 @@ export class ConversationEngineService {
         await this.visitService.cancelVisitReminders(activeVisit.id);
       }
 
-      const optOutReply = 'You have been unsubscribed from updates. If you ever wish to reconnect, simply send us a message anytime. Thank you!';
+      const optOutReply = buyerText(conversation.language, 'You have been unsubscribed from updates. If you ever wish to reconnect, simply send us a message anytime. Thank you!', 'تم إلغاء اشتراكك في التحديثات. شكراً لك.', 'आपको अब अपडेट नहीं भेजे जाएंगे। धन्यवाद।');
       await this.dispatchReply(conversationId, senderPhone, optOutReply);
       return optOutReply;
     }
@@ -150,7 +151,7 @@ export class ConversationEngineService {
         await this.whatsAppService.sendText(rep.phone, alertMsg);
       }
 
-      const escalationReply = "I understand. I have notified our dedicated property consultant right away. They will reach out to you shortly to assist you personally.";
+      const escalationReply = buyerText(conversation.language, "I understand. I have notified our dedicated property consultant right away. They will reach out to you shortly to assist you personally.", 'حوّلنا محادثتك إلى مستشار عقاري لمساعدتك.', 'आपकी बातचीत एक प्रॉपर्टी सलाहकार को सौंप दी गई है।');
       await this.dispatchReply(conversationId, senderPhone, escalationReply);
       return escalationReply;
     }
@@ -287,6 +288,7 @@ export class ConversationEngineService {
   }
 
   private isVisitBookingIntent(text: string): boolean {
+    if (requestsViewing(text)) return true;
     const triggers = [
       'site visit', 'schedule visit', 'confirm visit', 'tomorrow works', 'saturday 11', 'sunday 11',
       'i want to visit', 'can i visit', 'visit this week', 'book slot', 'slot confirm', 'book visit',

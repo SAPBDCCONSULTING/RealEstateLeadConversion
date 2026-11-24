@@ -1,3 +1,4 @@
+import { buyerText, requestsViewing } from '../market/buyer-language';
 import { VisitService } from '../visit/visit.service';
 import { normalizePhone, resolveUaeProject } from '../market/uae';
 import { GuardrailsService, isOptOut, wantsHuman, shouldExtract } from '../guardrails/guardrails.service';
@@ -134,12 +135,12 @@ export class ChatService {
     if (isOptOut(rawText)) {
       await this.conversationService.updateState(conversation.id, ConversationState.CLOSED);
       await this.prisma.lead.update({ where: { id: currentLead.id }, data: { status: LeadStatus.LOST } });
-      reply = 'You have been unsubscribed from updates. Thank you!';
+      reply = buyerText(language, 'You have been unsubscribed from updates. Thank you!', 'تم إلغاء اشتراكك في التحديثات. شكراً لك.', 'आपको अब अपडेट नहीं भेजे जाएंगे। धन्यवाद।');
     } else if (!conversation.isAgentActive) {
       return { sessionId, conversationId: conversation.id, leadId: currentLead.id, reply: '', state: conversation.state };
     } else if (wantsHuman(rawText)) {
       await this.conversationService.handOff(conversation.id);
-      reply = 'I have passed your conversation to our property consultant, who will assist you personally.';
+      reply = buyerText(language, 'I have passed your conversation to our property consultant, who will assist you personally.', 'حوّلنا محادثتك إلى مستشار عقاري لمساعدتك.', 'आपकी बातचीत एक प्रॉपर्टी सलाहकार को सौंप दी गई है।');
     } else {
       const localReply = language === 'en' ? this.guardrails.localReply(rawText, project?.name || 'our project', isFirstMessage) : undefined;
       const faqReply = language === 'en' && !localReply && projectId ? await this.knowledgeService.findDirectAnswer(projectId, rawText) : undefined;
@@ -147,7 +148,7 @@ export class ChatService {
         reply = localReply || `${isFirstMessage ? `I am Priya, the AI sales assistant for ${project?.name || 'our project'}. ` : ''}${faqReply}`;
       } else {
         let visitNotice = '';
-        if (/\b(book|schedule|request|arrange)\b.*\b(visit|viewing|slot)\b|\b(can i|want to) visit\b/i.test(rawText) && projectId) {
+        if (requestsViewing(rawText) && projectId) {
           const pending = await this.prisma.visitRequest.findFirst({ where: { leadId: currentLead.id, status: 'PENDING_CONFIRMATION' } });
           if (!pending) await this.visitService.createVisitRequest({ leadId: currentLead.id, projectId });
           visitNotice = '\nA viewing request is pending consultant confirmation; no requested date is confirmed.';
@@ -184,7 +185,7 @@ export class ChatService {
     });
 
     // 10. Advance state
-    if (!isOptOut(rawText) && !wantsHuman(rawText) && conversation.state === ConversationState.GREETING && !/\b(visit|viewing|slot)\b/i.test(rawText)) {
+    if (!isOptOut(rawText) && !wantsHuman(rawText) && conversation.state === ConversationState.GREETING && !requestsViewing(rawText) && !/\b(visit|viewing|slot)\b/i.test(rawText)) {
       await this.conversationService.updateState(conversation.id, ConversationState.DISCOVERY);
     }
 

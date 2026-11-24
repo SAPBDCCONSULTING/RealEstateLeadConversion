@@ -1,3 +1,4 @@
+import { buyerText } from '../market/buyer-language';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectQueue } from '@nestjs/bullmq';
@@ -343,7 +344,7 @@ export class VisitService {
     const visit = await this.prisma.visit.findUnique({
       where: { id: visitId },
       include: {
-        lead: { include: { contact: true } },
+        lead: { include: { contact: true, conversations: { select: { language: true }, orderBy: { lastMessageAt: { sort: 'desc', nulls: 'last' } }, take: 1 } } },
         project: true,
         assignedTo: true,
       },
@@ -361,7 +362,8 @@ export class VisitService {
     const repPhone = visit.assignedTo?.phone || 'our site helpline';
     const location = visit.project.location || 'Site Office';
     const mapsLink = `https://maps.google.com/?q=${encodeURIComponent(`${visit.project.name} ${visit.project.city || ''}`)}`;
-    const formattedTime = visit.scheduledAt.toLocaleString('en-AE', {
+    const language = visit.lead.conversations[0]?.language;
+    const formattedTime = visit.scheduledAt.toLocaleString(buyerText(language, 'en-AE', 'ar-AE', 'hi-IN'), {
       timeZone: 'Asia/Dubai',
       weekday: 'short',
       month: 'short',
@@ -381,7 +383,9 @@ export class VisitService {
         `If you need to adjust the time, just reply to this message!`,
       ].join('\n');
 
-      await this.whatsAppService.sendText(buyerPhone, msg);
+      await this.whatsAppService.sendText(buyerPhone, buyerText(language, msg,
+        `تذكير بزيارتك غداً: ${projectName}، ${formattedTime} بتوقيت دبي. الموقع: ${location} ${mapsLink}. للتواصل: ${repName} ${repPhone}.`,
+        `कल आपकी साइट विज़िट है: ${projectName}, ${formattedTime} (दुबई समय)। पता: ${location} ${mapsLink}। संपर्क: ${repName} ${repPhone}।`));
       await this.prisma.visit.update({
         where: { id: visitId },
         data: { status: VisitStatus.REMINDER_SENT },
@@ -400,7 +404,9 @@ export class VisitService {
         `Have a pleasant journey!`,
       ].join('\n');
 
-      await this.whatsAppService.sendText(buyerPhone, buyerMsg);
+      await this.whatsAppService.sendText(buyerPhone, buyerText(language, buyerMsg,
+        `موعد زيارتك بعد ساعتين: ${projectName}، ${formattedTime} بتوقيت دبي. الموقع: ${location} ${mapsLink}. للتواصل: ${repName} ${repPhone}.`,
+        `आपकी साइट विज़िट दो घंटे में है: ${projectName}, ${formattedTime} (दुबई समय)। पता: ${location} ${mapsLink}। संपर्क: ${repName} ${repPhone}।`));
 
       // Alert to Salesperson
       if (visit.assignedTo?.phone) {

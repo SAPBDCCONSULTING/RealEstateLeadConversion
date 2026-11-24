@@ -78,7 +78,7 @@ Run API and web in separate terminals (`npm run dev:api`, `npm run dev:web`). Ex
 
 - **WhatsApp QR access/pairing: DEFERRED at the user's request. Remind the user before the next live WhatsApp setup.** No timed reminder has been scheduled.
 - Live mortgage partner: waiting for a chosen bank/DSA, API contract and credentials; only the simulator is implemented.
-- Multilingual POC uses model prompts and localized fallback replies. English knowledge remains the source; full translation of local opt-out/handoff messages and all reminder templates is future work.
+- Multilingual POC uses model prompts and localized fallback replies. English knowledge remains the source; buyer opt-out and handoff replies, follow-up nudges and scheduled visit reminders use the conversation language.
 - Generic webhook includes the UAE qualification fields. Zoho/Sheets custom-field provisioning requires the destination account mappings.
 - Legacy API authentication/authorization hardening and distributed guardrails remain production follow-up work.
 - Detailed response-quality deflection detection is heuristic and needs review; it is not a factual correctness classifier.

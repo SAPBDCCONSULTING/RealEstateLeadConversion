@@ -46,3 +46,14 @@ test('UAE session guard rejects missing and invalid bearer tokens',async()=>{
   await assert.rejects(guard.canActivate(context({})),/Unauthorized/);
   await assert.rejects(guard.canActivate(context({authorization:'Bearer invalid'})),/Unauthorized/);
 });
+
+import { requestsViewing } from '../src/modules/market/buyer-language';
+import { isOptOut, wantsHuman, shouldExtract } from '../src/modules/guardrails/guardrails.service';
+
+test('Arabic and Hindi buyer requests enter the booking, qualification and handoff paths', () => {
+  for (const text of ['أريد حجز زيارة', 'साइट विज़िट बुक करें']) assert.ok(requestsViewing(text));
+  for (const text of ['إلغاء الاشتراك', 'संदेश बंद करें']) assert.ok(isOptOut(text));
+  for (const text of ['أريد التحدث مع مستشار', 'मुझे सलाहकार से बात करनी है']) assert.ok(wantsHuman(text));
+  for (const text of ['ميزانيتي مليون درهم', 'मेरा बजट बीस लाख है']) assert.ok(shouldExtract(text));
+  assert.equal(requestsViewing('ما هي رسوم الخدمة؟'), false);
+});
