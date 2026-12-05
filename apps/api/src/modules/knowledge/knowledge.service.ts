@@ -1,3 +1,4 @@
+import { normalizeFaq } from '../guardrails/faq-match';
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 
@@ -40,6 +41,19 @@ export class KnowledgeService {
     return items
       .map((item) => `[${item.category}] Q: ${item.question}\nA: ${item.answer}`)
       .join('\n\n');
+  }
+
+  /** Exact/canonical FAQ lookup against current approved DB records; no embedding or LLM call.
+   * Reading current records avoids serving stale pricing after edits or approval changes.
+   */
+  async findDirectAnswer(projectId: string, question: string): Promise<string | undefined> {
+    // Statements containing personal qualification facts must reach extraction, not an FAQ shortcut.
+    if (/\b(my|i|we|our)\b/i.test(question)) return undefined;
+    const normalized = normalizeFaq(question);
+    if (!normalized) return undefined;
+    const items = await this.findByProject(projectId);
+    const match = items.find((item) => normalizeFaq(item.question) === normalized);
+    return match?.answer;
   }
 
   /** Approve a knowledge item */

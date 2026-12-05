@@ -1,6 +1,10 @@
 # Real Estate Lead Conversion Agent
 
-An AI-powered lead conversion platform for the Indian real estate market. Automates lead qualification, property information sharing, and site-visit scheduling via WhatsApp.
+An AI-powered lead conversion platform for the Indian real estate market. Automates lead qualification, property information sharing, and site-visit scheduling via Website Chat and WhatsApp.
+
+> 📖 **Key Documentation:**
+> * **[Proof of Concept (POC) Overview](./POC_OVERVIEW.md)** — Executive summary, 5-tier guardrails, RERA grounding, CRM sync, and demo script.
+> * **[Technical Architecture & Workflows](./fpa_real_estate.md)** — Inbound execution steps, sliding-window memory, lead scoring, and guardrails breakdown.
 
 ## Tech Stack
 

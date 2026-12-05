@@ -71,7 +71,9 @@ export class LeadService {
     page?: number;
     pageSize?: number;
   }) {
-    const { tenantId, status, assignedToId, page = 1, pageSize = 20 } = params;
+    const { tenantId, status, assignedToId } = params;
+    const page = Number(params.page) > 0 ? Math.floor(Number(params.page)) : 1;
+    const pageSize = Number(params.pageSize) > 0 ? Math.floor(Number(params.pageSize)) : 20;
     const skip = (page - 1) * pageSize;
 
     const where: Prisma.LeadWhereInput = {

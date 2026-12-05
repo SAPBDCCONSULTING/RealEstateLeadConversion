@@ -87,4 +87,52 @@ export class BillingService {
       data: { status: InvoiceStatus.PAID, paidAt: new Date() },
     });
   }
+
+  /**
+   * Task 2.15: Track billable visits with audit trail (FR-9.2)
+   */
+  async findBillingEvents(tenantId?: string) {
+    return this.prisma.billingEvent.findMany({
+      where: {
+        ...(tenantId && { tenantId }),
+      },
+      include: {
+        tenant: { select: { id: true, name: true } },
+        invoice: { select: { id: true, status: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+  }
+
+  /**
+   * Billing summary for dashboard
+   */
+  async getBillingSummary(tenantId?: string) {
+    const where: any = { ...(tenantId && { tenantId }) };
+
+    const events = await this.prisma.billingEvent.findMany({
+      where,
+    });
+
+    const pendingEvents = events.filter((e) => e.status === BillingEventStatus.PENDING);
+    const pendingAmount = pendingEvents.reduce((sum, e) => sum + e.amount, 0);
+    const totalVisitsCount = events.length;
+    const subscriptionBasePrice = 49999; // Standard monthly developer tier (₹49,999)
+    const subtotal = subscriptionBasePrice + pendingAmount;
+    const estimatedGst = Math.round(subtotal * this.gstRate);
+    const estimatedTotal = subtotal + estimatedGst;
+
+    return {
+      totalVisitsCount,
+      pendingVisitsCount: pendingEvents.length,
+      pendingVisitFees: pendingAmount,
+      subscriptionPlan: 'Developer Pro Tier',
+      subscriptionMonthlyFee: subscriptionBasePrice,
+      currency: 'INR',
+      gstRate: '18%',
+      estimatedCurrentMonthTotal: estimatedTotal,
+      perVisitFee: this.visitFee,
+    };
+  }
 }

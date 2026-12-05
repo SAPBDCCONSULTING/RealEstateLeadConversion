@@ -34,15 +34,15 @@ export class LeadController {
     @Query('tenantId') tenantId: string,
     @Query('status') status?: string,
     @Query('assignedToId') assignedToId?: string,
-    @Query('page') page?: number,
-    @Query('pageSize') pageSize?: number,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
   ) {
     return this.leadService.findAll({
       tenantId,
       status: status as any,
       assignedToId,
-      page,
-      pageSize,
+      page: Number(page) > 0 ? Math.floor(Number(page)) : 1,
+      pageSize: Number(pageSize) > 0 ? Math.floor(Number(pageSize)) : 20,
     });
   }
 

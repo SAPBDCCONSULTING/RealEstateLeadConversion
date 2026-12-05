@@ -12,6 +12,10 @@ import { WhatsAppModule } from './modules/whatsapp/whatsapp.module';
 import { AIModule } from './modules/ai/ai.module';
 import { BillingModule } from './modules/billing/billing.module';
 import { WebhookModule } from './modules/webhook/webhook.module';
+import { FollowupModule } from './modules/followup/followup.module';
+import { CrmModule } from './modules/crm/crm.module';
+import { AdminModule } from './modules/admin/admin.module';
+import { AnalyticsModule } from './modules/analytics/analytics.module';
 
 @Module({
   imports: [
@@ -39,6 +43,10 @@ import { WebhookModule } from './modules/webhook/webhook.module';
     AIModule,
     BillingModule,
     WebhookModule,
+    FollowupModule,
+    CrmModule,
+    AdminModule,
+    AnalyticsModule,
   ],
 })
 export class AppModule {}

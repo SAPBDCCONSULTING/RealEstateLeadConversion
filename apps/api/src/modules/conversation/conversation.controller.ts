@@ -5,6 +5,31 @@ import { ConversationService } from './conversation.service';
 export class ConversationController {
   constructor(private readonly conversationService: ConversationService) {}
 
+  @Get('inbox')
+  async getInbox(
+    @Query('tenantId') tenantId?: string,
+    @Query('assignedToId') assignedToId?: string,
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+  ) {
+    return this.conversationService.getInbox({ tenantId, assignedToId, status, search });
+  }
+
+  @Get('transcripts')
+  async getTranscripts(
+    @Query('tenantId') tenantId?: string,
+    @Query('query') query?: string,
+    @Query('flaggedOnly') flaggedOnly?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.conversationService.getTranscripts({
+      tenantId,
+      query,
+      flaggedOnly: flaggedOnly === 'true',
+      limit: Number(limit) > 0 ? Math.floor(Number(limit)) : 50,
+    });
+  }
+
   @Post()
   async findOrCreate(
     @Body() body: { leadId: string; channel: string },
@@ -20,9 +45,9 @@ export class ConversationController {
   @Get(':id/messages')
   async getMessages(
     @Param('id') id: string,
-    @Query('limit') limit?: number,
+    @Query('limit') limit?: string,
   ) {
-    return this.conversationService.getMessages(id, limit);
+    return this.conversationService.getMessages(id, limit ? Number(limit) : 50);
   }
 
   @Post(':id/messages')
@@ -49,5 +74,10 @@ export class ConversationController {
   @Patch(':id/handoff')
   async handOff(@Param('id') id: string) {
     return this.conversationService.handOff(id);
+  }
+
+  @Patch(':id/resume')
+  async resume(@Param('id') id: string) {
+    return this.conversationService.resume(id);
   }
 }

@@ -38,6 +38,7 @@ import { ConfigService } from '@nestjs/config';
       { name: 'lead-processing' },
       { name: 'ai-conversation' },
       { name: 'visit-reminders' },
+      { name: 'followup-queue' },
       { name: 'billing' },
     ),
   ],

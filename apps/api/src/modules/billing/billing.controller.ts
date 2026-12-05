@@ -24,8 +24,18 @@ export class BillingController {
   }
 
   @Get('invoices')
-  async findInvoices(@Query('tenantId') tenantId: string) {
-    return this.billingService.findInvoices(tenantId);
+  async findInvoices(@Query('tenantId') tenantId?: string) {
+    return this.billingService.findInvoices(tenantId || '');
+  }
+
+  @Get('events')
+  async findEvents(@Query('tenantId') tenantId?: string) {
+    return this.billingService.findBillingEvents(tenantId);
+  }
+
+  @Get('summary')
+  async getSummary(@Query('tenantId') tenantId?: string) {
+    return this.billingService.getBillingSummary(tenantId);
   }
 
   @Patch('invoices/:id/paid')
