@@ -1,9 +1,10 @@
-import { Controller, Get, Post, Patch, Param, Body, Query } from '@nestjs/common';
+import { WhatsAppService } from '../whatsapp/whatsapp.service';
+import { Controller, Get, Post, Patch, Param, Body, Query, BadRequestException } from '@nestjs/common';
 import { ConversationService } from './conversation.service';
 
 @Controller('conversations')
 export class ConversationController {
-  constructor(private readonly conversationService: ConversationService) {}
+  constructor(private readonly conversationService: ConversationService, private readonly whatsAppService: WhatsAppService) {}
 
   @Get('inbox')
   async getInbox(
@@ -61,7 +62,10 @@ export class ConversationController {
       metadata?: Record<string, unknown>;
     },
   ) {
-    return this.conversationService.addMessage({
+    if (body.sender !== 'SALESPERSON' || body.direction !== 'OUTBOUND' || !body.content?.trim()) throw new BadRequestException('A nonempty salesperson reply is required');
+    const conversation = await this.conversationService.findById(id);
+    if (!conversation || conversation.isAgentActive) throw new BadRequestException('Take over the conversation before replying');
+    const message = await this.conversationService.addMessage({
       conversationId: id,
       direction: body.direction as any,
       sender: body.sender as any,
@@ -69,6 +73,8 @@ export class ConversationController {
       content: body.content,
       metadata: body.metadata,
     });
+    if (conversation.channel === 'WHATSAPP') await this.whatsAppService.sendText(conversation.lead.contact.phone, body.content);
+    return message;
   }
 
   @Patch(':id/handoff')

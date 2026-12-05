@@ -7,8 +7,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 // ─── Enums ────────────────────────────────────────────────
@@ -171,6 +172,8 @@ model Project {
   id             String        @id @default(cuid())
   tenantId       String
   name           String
+  completionStatus String       @default("OFF_PLAN")
+  isSynthetic    Boolean       @default(false)
   reraId         String?
   description    String?       @db.Text
   location       String?
@@ -281,6 +284,10 @@ model Lead {
 model QualificationProfile {
   id                    String            @id @default(cuid())
   leadId                String            @unique
+  budgetMin             Float?
+  budgetMax             Float?
+  currency              String            @default("AED")
+  propertyPreference    String?
   budget                String?
   configuration         String?           // e.g., "3BHK"
   preferredLocation     String?
@@ -312,6 +319,7 @@ model Conversation {
   isAgentActive  Boolean             @default(true)   // false = human took over
   lastMessageAt  DateTime?
   messageCount   Int                 @default(0)
+  language       String             @default("en")
   summary        String?             @db.Text
   createdAt      DateTime            @default(now())
   updatedAt      DateTime            @updatedAt
@@ -411,7 +419,7 @@ model BillingEvent {
   visitId   String?
   type      BillingEventType
   amount    Float
-  currency  String             @default("INR")
+  currency  String             @default("AED")
   status    BillingEventStatus @default(PENDING)
   invoiceId String?
   createdAt DateTime           @default(now())

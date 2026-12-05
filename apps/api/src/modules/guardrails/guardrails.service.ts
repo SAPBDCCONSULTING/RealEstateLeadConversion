@@ -2,9 +2,9 @@ import { Injectable } from '@nestjs/common';
 
 type Entry = { at: number; result: unknown };
 type Session = { times: number[]; seen: Map<string, Entry>; tail: Promise<unknown>; touched: number; pending: number };
-export const isOptOut = (text: string) => /\b(unsubscribe|remove me|don't message|dont message|mat karo)\b|^(please\s+)?(stop|block)(\s+messaging(\s+me)?|\s+me)?[.!\s]*$/i.test(text.trim());
-export const wantsHuman = (text: string) => /\b(human|salesperson|agent|executive|real person|call me|call karo|baat karni hai|talk to (an? )?person)\b/i.test(text);
-export const shouldExtract = (text: string) => /\d|\b(cr|crores?|lakhs?|lacs?|bhk|budget|months?|years?|possession|loan|emi|cash|financ\w*|invest\w*|self[ -]?use|family|immediate|pre[ -]?approved|location|move|relocat\w*)\b/i.test(text);
+export const isOptOut = (text: string) => /^(?:إلغاء الاشتراك|أوقف الرسائل|संदेश बंद करें|मैसेज बंद करो)[.!؟।\s]*$/u.test(text.trim()) || /\b(unsubscribe|remove me|don't message|dont message|mat karo)\b|^(please\s+)?(stop|block)(\s+messaging(\s+me)?|\s+me)?[.!\s]*$/i.test(text.trim());
+export const wantsHuman = (text: string) => /(?:تحدث مع مستشار|التحدث مع مستشار|كلمني|सलाहकार से बात|मुझे कॉल करें)/u.test(text) || /\b(human|salesperson|agent|executive|real person|call me|call karo|baat karni hai|talk to (an? )?person)\b/i.test(text);
+export const shouldExtract = (text: string) => /[٠-٩०-९]|ميزاني|درهم|غرف|تمويل|बजट|दिरहम|बेडरूम|होम लोन/u.test(text) || /\d|\b(cr|crores?|lakhs?|lacs?|bhk|budget|months?|years?|possession|loan|emi|cash|financ\w*|invest\w*|self[ -]?use|family|immediate|pre[ -]?approved|location|studio|bedrooms?|off[ -]?plan|ready|mortgage|aed|dirhams?|move|relocat\w*)\b/i.test(text);
 
 /** Process-local safeguards. Use a shared store before deploying multiple API replicas. */
 @Injectable()
@@ -63,7 +63,7 @@ export class GuardrailsService {
       return `I can help with ${projectName}'s property details, pricing, floor plans, and site visits. What would you like to know about the project?`;
     }
     if (/^(hi|hello|hey|namaste|good (morning|afternoon|evening))[!,.\s]*$/i.test(lower)) {
-      return `Namaste! I am Priya, the AI sales assistant for ${projectName}. I can help with project details and site visits, or connect you with a human advisor. How can I help?`;
+      return `Hello! I am Priya, the AI sales assistant for ${projectName}. I can help with project details and site visits, or connect you with a human advisor. How can I help?`;
     }
     if (/^(ok(ay)?|k|sure|thanks|thank you|great|cool|got it|fine)[!,.\s]*$/i.test(lower) || /^[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F\u200D\s]+$/u.test(lower)) {
       return `${first ? `I am Priya, the AI sales assistant for ${projectName}. ` : ''}Glad to help! Let me know if you would like floor plans, pricing details, or to book a site visit.`;

@@ -1,5 +1,8 @@
+import { buyerText, requestsViewing } from '../market/buyer-language';
+import { VisitService } from '../visit/visit.service';
+import { normalizePhone, resolveUaeProject } from '../market/uae';
 import { GuardrailsService, isOptOut, wantsHuman, shouldExtract } from '../guardrails/guardrails.service';
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { ConversationService } from './conversation.service';
 import { KnowledgeService } from '../knowledge/knowledge.service';
@@ -23,6 +26,7 @@ export interface SendChatMessageDto {
   email?: string;
   projectId?: string;
   tenantId?: string;
+  language?: string;
 }
 
 @Injectable()
@@ -36,6 +40,7 @@ export class ChatService {
     private readonly knowledgeService: KnowledgeService,
     private readonly aiService: AIService,
     private readonly qualificationService: QualificationService,
+    @Inject(forwardRef(() => VisitService)) private readonly visitService: VisitService,
   ) {}
 
   /**
@@ -54,37 +59,7 @@ export class ChatService {
     const sessionId = dto.sessionId;
 
     // 1. Resolve Tenant & Project (Multi-tenant support)
-    let tenantId = dto.tenantId;
-    let projectId = dto.projectId;
-
-    if (projectId && !tenantId) {
-      const proj = await this.prisma.project.findUnique({ where: { id: projectId } });
-      if (proj) {
-        tenantId = proj.tenantId;
-      }
-    }
-
-    if (!tenantId) {
-      const lowerText = rawText.toLowerCase();
-      if (lowerText.includes('delhi') || lowerText.includes('midtown') || lowerText.includes('moti nagar') || lowerText.includes('dlf')) {
-        const delhiTenant = await this.prisma.tenant.findUnique({ where: { slug: 'dlf-delhi' } });
-        if (delhiTenant) tenantId = delhiTenant.id;
-      } else if (lowerText.includes('gurgaon') || lowerText.includes('gurugram') || lowerText.includes('signature') || lowerText.includes('79b')) {
-        const ggmTenant = await this.prisma.tenant.findUnique({ where: { slug: 'signature-global' } });
-        if (ggmTenant) tenantId = ggmTenant.id;
-      }
-    }
-
-    if (!tenantId) {
-      const tenant = await this.prisma.tenant.findFirst({ orderBy: { createdAt: 'asc' } });
-      if (!tenant) throw new Error('No tenant configured');
-      tenantId = tenant.id;
-    }
-
-    if (!projectId) {
-      const project = await this.prisma.project.findFirst({ where: { tenantId } });
-      projectId = project?.id;
-    }
+    const { tenantId, projectId } = await resolveUaeProject(this.prisma, dto.tenantId, dto.projectId, rawText);
 
     // 2. Resolve Contact & Lead
     const phone = dto.phone ? this.normalizePhone(dto.phone) : `web:${sessionId}`;
@@ -149,25 +124,36 @@ export class ChatService {
       metadata: { sessionId },
     });
 
+    const language = ['en', 'ar', 'hi'].includes(dto.language || '') ? dto.language! : conversation.language || 'en';
+    if (language !== conversation.language) await this.prisma.conversation.update({ where: { id: conversation.id }, data: { language } });
     const project = currentLead.project;
+    let responseSource = 'LOCAL';
+    let qualityFlag: string | undefined;
     const isFirstMessage = conversation.messageCount === 0;
     let reply: string;
     let qualResult: any = null;
     if (isOptOut(rawText)) {
       await this.conversationService.updateState(conversation.id, ConversationState.CLOSED);
       await this.prisma.lead.update({ where: { id: currentLead.id }, data: { status: LeadStatus.LOST } });
-      reply = 'You have been unsubscribed from updates. Thank you!';
+      reply = buyerText(language, 'You have been unsubscribed from updates. Thank you!', 'تم إلغاء اشتراكك في التحديثات. شكراً لك.', 'आपको अब अपडेट नहीं भेजे जाएंगे। धन्यवाद।');
     } else if (!conversation.isAgentActive) {
       return { sessionId, conversationId: conversation.id, leadId: currentLead.id, reply: '', state: conversation.state };
     } else if (wantsHuman(rawText)) {
       await this.conversationService.handOff(conversation.id);
-      reply = 'I have passed your conversation to our property consultant, who will assist you personally.';
+      reply = buyerText(language, 'I have passed your conversation to our property consultant, who will assist you personally.', 'حوّلنا محادثتك إلى مستشار عقاري لمساعدتك.', 'आपकी बातचीत एक प्रॉपर्टी सलाहकार को सौंप दी गई है।');
     } else {
-      const localReply = this.guardrails.localReply(rawText, project?.name || 'our project', isFirstMessage);
-      const faqReply = !localReply && projectId ? await this.knowledgeService.findDirectAnswer(projectId, rawText) : undefined;
+      const localReply = language === 'en' ? this.guardrails.localReply(rawText, project?.name || 'our project', isFirstMessage) : undefined;
+      const faqReply = language === 'en' && !localReply && projectId ? await this.knowledgeService.findDirectAnswer(projectId, rawText) : undefined;
       if (localReply || faqReply) {
         reply = localReply || `${isFirstMessage ? `I am Priya, the AI sales assistant for ${project?.name || 'our project'}. ` : ''}${faqReply}`;
       } else {
+        let visitNotice = '';
+        if (requestsViewing(rawText) && projectId) {
+          const pending = await this.prisma.visitRequest.findFirst({ where: { leadId: currentLead.id, status: 'PENDING_CONFIRMATION' } });
+          if (!pending) await this.visitService.createVisitRequest({ leadId: currentLead.id, projectId });
+          visitNotice = '\nA viewing request is pending consultant confirmation; no requested date is confirmed.';
+          await this.conversationService.updateState(conversation.id, ConversationState.VISIT_PROPOSAL);
+        }
         const history = await this.conversationService.getMessages(conversation.id, 10);
         const conversationHistory = this.guardrails.historyForModel(history.map((m) => ({
           role: m.sender === MessageSender.BUYER ? ('user' as const) : ('assistant' as const), content: m.content,
@@ -176,13 +162,15 @@ export class ChatService {
           qualResult = await this.qualificationService.extractAndScoreFromConversation({ leadId: currentLead.id, messages: conversationHistory });
         }
         const aiResponse = await this.aiService.generateReply({
-          projectName: project?.name, developerName: project?.tenant?.name,
+          language, projectName: project?.name, developerName: project?.tenant?.name,
           reraNumber: project?.reraId || undefined, isFirstMessage,
-          knowledgeContext: projectId ? await this.knowledgeService.getContextForProject(projectId) : '',
+          knowledgeContext: projectId ? await this.knowledgeService.getContextForProject(projectId) + visitNotice : '',
           qualificationData: (qualResult?.profile?.rawData || currentLead.qualificationProfile?.rawData) as any,
           messages: conversationHistory,
         });
         reply = aiResponse.reply;
+        responseSource = aiResponse.responseSource || 'MODEL';
+        qualityFlag = aiResponse.qualityFlag;
       }
     }
 
@@ -193,11 +181,11 @@ export class ChatService {
       sender: MessageSender.AI_AGENT,
       contentType: ContentType.TEXT,
       content: reply,
-      metadata: { sessionId, status: 'DELIVERED' },
+      metadata: { sessionId, status: 'DELIVERED', responseSource, ...(qualityFlag ? { qualityFlag } : {}) },
     });
 
     // 10. Advance state
-    if (!isOptOut(rawText) && !wantsHuman(rawText) && conversation.state === ConversationState.GREETING) {
+    if (!isOptOut(rawText) && !wantsHuman(rawText) && conversation.state === ConversationState.GREETING && !requestsViewing(rawText) && !/\b(visit|viewing|slot)\b/i.test(rawText)) {
       await this.conversationService.updateState(conversation.id, ConversationState.DISCOVERY);
     }
 
@@ -207,7 +195,7 @@ export class ChatService {
       leadId: currentLead.id,
       reply,
       messageId: outboundMsg.id,
-      state: conversation.state,
+      state: (await this.prisma.conversation.findUnique({ where: { id: conversation.id } }))?.state || conversation.state,
       score: qualResult?.profile?.score || currentLead.qualificationProfile?.score || 'UNQUALIFIED',
     };
   }
@@ -216,15 +204,9 @@ export class ChatService {
    * Get conversation history for a website visitor session
    */
   async getSessionHistory(sessionId: string) {
-    const messages = await this.prisma.message.findMany({
-      where: {
-        metadata: {
-          path: ['sessionId'],
-          equals: sessionId,
-        },
-      },
-      orderBy: { createdAt: 'asc' },
-    });
+    const seedMessage = await this.prisma.message.findFirst({ where: { metadata: { path: ['sessionId'], equals: sessionId } }, select: { conversationId: true } });
+    if (!seedMessage) return [];
+    const messages = await this.prisma.message.findMany({ where: { conversationId: seedMessage.conversationId }, orderBy: { createdAt: 'asc' } });
 
     return messages.map((m) => ({
       id: m.id,
@@ -267,15 +249,5 @@ export class ChatService {
     return { success: true, leadId: lead.id, contactId: lead.contactId };
   }
 
-  private normalizePhone(raw?: string): string {
-    if (!raw) return '+919999900000';
-    const digits = raw.replace(/\D/g, '');
-    if (digits.length === 10 && /^[6-9]/.test(digits)) {
-      return `+91${digits}`;
-    }
-    if (digits.length === 12 && digits.startsWith('91')) {
-      return `+${digits}`;
-    }
-    return raw.startsWith('+') ? raw : `+${digits}`;
-  }
+  private normalizePhone(raw?: string): string { return normalizePhone(raw || ''); }
 }

@@ -89,15 +89,15 @@ export class AdminService {
 
   async createTenant(dto: CreateTenantDto) {
     const defaultSettings = {
-      city: dto.city || 'Gurugram',
-      state: dto.state || 'Haryana',
-      currency: 'INR',
-      timezone: 'Asia/Kolkata',
-      whatsappNumber: dto.whatsappNumber || '+919876543210',
+      city: dto.city || 'Dubai',
+      state: dto.state || 'Dubai',
+      currency: 'AED',
+      timezone: 'Asia/Dubai',
+      whatsappNumber: dto.whatsappNumber || '+971500000000',
       workingHours: {
         start: '09:00',
         end: '19:00',
-        timezone: 'Asia/Kolkata',
+        timezone: 'Asia/Dubai',
         days: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'],
       },
       qualificationRules: {
@@ -151,6 +151,7 @@ export class AdminService {
         tenant: {
           select: { id: true, name: true, slug: true },
         },
+        knowledgeItems: { orderBy: { priority: 'desc' } },
         _count: {
           select: { knowledgeItems: true, leads: true, visitRequests: true },
         },

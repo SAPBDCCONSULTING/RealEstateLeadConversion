@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 
 export interface ChatMessage {
   id: string;
-  sender: 'BUYER' | 'AI_AGENT' | 'SYSTEM';
+  sender: 'BUYER' | 'AI_AGENT' | 'SYSTEM' | 'SALESPERSON';
   text: string;
   timestamp: string;
 }
@@ -19,8 +19,8 @@ interface ChatWidgetProps {
 
 export default function ChatWidget({
   apiBaseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1',
-  projectName = 'Signature Global City 79B',
-  developerName = 'Signature Global Developers',
+  projectName = 'the selected property',
+  developerName = 'the developer',
   projectId,
   tenantId,
 }: ChatWidgetProps) {
@@ -39,14 +39,12 @@ export default function ChatWidget({
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const isDelhi =
-    (projectName || '').toLowerCase().includes('midtown') ||
-    (developerName || '').toLowerCase().includes('dlf');
+  const [language, setLanguage] = useState('en');
 
   // Initialize session and greeting
   useEffect(() => {
     let storedSession = '';
-    const sessionKey = `lca_chat_session_${projectId || (isDelhi ? 'delhi' : 'gurugram')}`;
+    const sessionKey = `lca_chat_session_${projectId || 'uae'}`;
     if (typeof window !== 'undefined') {
       storedSession = sessionStorage.getItem(sessionKey) || '';
       if (!storedSession) {
@@ -59,13 +57,27 @@ export default function ChatWidget({
     // Default welcome message
     setMessages([
       {
-        id: `msg_welcome_${projectId || (isDelhi ? 'delhi' : 'gurugram')}`,
+        id: `msg_welcome_${projectId || 'uae'}`,
         sender: 'AI_AGENT',
-        text: `Namaste! 🙏 Welcome to ${projectName} by ${developerName}. I am your AI property advisor. How can I assist you today? You can ask about configurations, pricing, payment plans, or book a site visit.`,
+        text: `Hello! Welcome to ${projectName} by ${developerName}. I am your AI property advisor. How can I assist you today? You can ask about configurations, pricing, payment plans, or book a site visit.`,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       },
     ]);
-  }, [projectName, developerName, projectId, tenantId, isDelhi]);
+  }, [projectName, developerName, projectId, tenantId]);
+
+  useEffect(() => {
+    if (!sessionId || !isOpen || isLoading) return;
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch(`${apiBaseUrl}/chat/history/${encodeURIComponent(sessionId)}`);
+        if (!res.ok) return;
+        const history = await res.json();
+        if (!history.length) return;
+        setMessages(history.map((m: any) => ({ id: m.id, sender: m.sender, text: m.content, timestamp: new Date(m.createdAt).toLocaleTimeString('en-AE', { timeZone: 'Asia/Dubai', hour: '2-digit', minute: '2-digit' }) })));
+      } catch { /* Retry on the next poll. */ }
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [sessionId, apiBaseUrl, isOpen, isLoading]);
 
   // Auto scroll to bottom
   useEffect(() => {
@@ -98,6 +110,7 @@ export default function ChatWidget({
           phone: visitorPhone || undefined,
           projectId,
           tenantId,
+          language,
         }),
       });
 
@@ -113,7 +126,7 @@ export default function ChatWidget({
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
 
-      setMessages((prev) => [...prev, aiReplyMessage]);
+      if (data.reply) setMessages((prev) => [...prev, aiReplyMessage]);
       if (!isOpen) setHasUnread(true);
     } catch (err: any) {
       setMessages((prev) => [
@@ -121,7 +134,7 @@ export default function ChatWidget({
         {
           id: `err_${Date.now()}`,
           sender: 'SYSTEM',
-          text: `⚠️ Notice: Could not connect to API server (${err?.message || 'Offline'}). Please ensure the API is running on ${apiBaseUrl}.`,
+          text: 'We could not send your message. Please try again shortly.',
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         },
       ]);
@@ -135,7 +148,7 @@ export default function ChatWidget({
     if (!visitorPhone) return;
 
     try {
-      await fetch(`${apiBaseUrl}/chat/contact`, {
+      const res = await fetch(`${apiBaseUrl}/chat/contact`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -144,6 +157,9 @@ export default function ChatWidget({
           phone: visitorPhone,
         }),
       });
+      if (!res.ok) throw Error('Could not save contact');
+      const contactResult = await res.json();
+      if (!contactResult.success) throw Error(contactResult.error || 'Send a message first');
       setContactSaved(true);
       setShowContactForm(false);
       setMessages((prev) => [
@@ -156,26 +172,14 @@ export default function ChatWidget({
         },
       ]);
     } catch {
-      // ignore in UI
+      setMessages(prev => [...prev, { id: `contact_error_${Date.now()}`, sender: 'SYSTEM', text: 'Could not save your details. Send a message first, then try again.', timestamp: new Date().toLocaleTimeString() }]);
     }
   };
 
-  const quickPrompts = isDelhi
-    ? [
-        '💰 What is the 4BHK starting price?',
-        '🚇 How is the metro connectivity?',
-        '🏊 Tell me about the 45,000 sq.ft clubhouse',
-        '📅 Can I visit the Experience Centre at Shivaji Marg?',
-      ]
-    : [
-        '💰 What is the 2BHK starting price?',
-        '📐 Tell me about 3BHK configuration',
-        '📅 Can I visit the sample flat?',
-        '📍 Where is the project located?',
-      ];
+  const quickPrompts = ['What is the starting price?', 'What is the payment plan?', 'When is handover?', 'Can I book a site visit?'];
 
   return (
-    <div style={{ position: 'fixed', bottom: '24px', right: '24px', zIndex: 99999, fontFamily: 'inherit' }}>
+    <div dir={language === 'ar' ? 'rtl' : 'ltr'} style={{ position: 'fixed', bottom: '24px', right: '24px', zIndex: 99999, fontFamily: 'inherit' }}>
       {/* 1. Launcher Button */}
       {!isOpen && (
         <button
@@ -215,6 +219,7 @@ export default function ChatWidget({
         </button>
       )}
 
+      {isOpen && <label style={{position:'absolute',top:'64px',right:'16px',zIndex:2,fontSize:'14px'}}>Language <select aria-label="Chat language" value={language} onChange={e => setLanguage(e.target.value)}><option value="en">English</option><option value="ar">العربية</option><option value="hi">हिन्दी</option></select></label>}
       {/* 2. Floating Chat Drawer */}
       {isOpen && (
         <div
@@ -277,7 +282,7 @@ export default function ChatWidget({
               textAlign: 'center',
             }}
           >
-            🤖 AI assistant grounded in RERA project knowledge. Say "Human" anytime to request human callback.
+            🤖 AI assistant grounded in Project project knowledge. Say "Human" anytime to request human callback.
           </div>
 
           {/* Contact capture toggle button */}
@@ -339,7 +344,7 @@ export default function ChatWidget({
               />
               <input
                 type="tel"
-                placeholder="Your Mobile Number (+91...)"
+                placeholder="Your Mobile Number (+971...)"
                 required
                 value={visitorPhone}
                 onChange={(e) => setVisitorPhone(e.target.value)}

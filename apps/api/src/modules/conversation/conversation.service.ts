@@ -85,24 +85,30 @@ export class ConversationService {
 
   /** Hand off conversation to human */
   async handOff(id: string) {
-    return this.prisma.conversation.update({
+    const conversation = await this.prisma.conversation.update({
       where: { id },
       data: {
         isAgentActive: false,
         state: ConversationState.HANDED_OFF,
       },
     });
+    const lead = await this.prisma.lead.findUnique({ where: { id: conversation.leadId } });
+    if (lead) await this.prisma.auditLog.create({ data: { tenantId: lead.tenantId, entityType: 'Lead', entityId: lead.id, action: 'HUMAN_TAKEOVER', details: { conversationId: id } } });
+    return conversation;
   }
 
   /** Resume conversation with AI agent */
   async resume(id: string) {
-    return this.prisma.conversation.update({
+    const conversation = await this.prisma.conversation.update({
       where: { id },
       data: {
         isAgentActive: true,
         state: ConversationState.ACTIVE,
       },
     });
+    const lead = await this.prisma.lead.findUnique({ where: { id: conversation.leadId } });
+    if (lead) await this.prisma.auditLog.create({ data: { tenantId: lead.tenantId, entityType: 'Lead', entityId: lead.id, action: 'AI_RESUMED', details: { conversationId: id } } });
+    return conversation;
   }
 
   /** Find active conversation by lead contact phone */

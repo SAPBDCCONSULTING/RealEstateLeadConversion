@@ -1,3 +1,4 @@
+import { buyerText } from '../market/buyer-language';
 import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
@@ -188,7 +189,7 @@ export class FollowupService {
 
     let nudgeText = '';
     if (step === 1) {
-      nudgeText = `Namaste ${buyerName}! Just following up to see if you had any questions regarding ${projectName}${config ? ` (${config})` : ''}, or if you would like me to share the detailed floor plans and brochure?`;
+      nudgeText = buyerText(conversation.language, `Hello ${buyerName}! Just following up to see if you had any questions regarding ${projectName}${config ? ` (${config})` : ''}, or if you would like me to share the detailed floor plans and brochure?`, `هل لديك أسئلة عن ${projectName}؟`, `क्या आपको इस प्रोजेक्ट के बारे में और जानकारी चाहिए — ${projectName}?`);
       // Schedule Step 2 after Step 1 is sent
       await this.scheduleFollowUp({
         conversationId,
@@ -197,7 +198,7 @@ export class FollowupService {
         step: 2,
       });
     } else {
-      nudgeText = `Hi ${buyerName}! We are arranging private site walkthroughs for ${projectName} this coming weekend. Would you like me to reserve a priority visitor slot for you?`;
+      nudgeText = buyerText(conversation.language, `Hi ${buyerName}! We are arranging private site walkthroughs for ${projectName} this coming weekend. Would you like me to reserve a priority visitor slot for you?`, `هل ترغب في حجز موعد لزيارة ${projectName}؟`, `क्या आप इस प्रोजेक्ट को देखने का समय तय करना चाहेंगे — ${projectName}?`);
     }
 
     // Save outbound message to conversation history

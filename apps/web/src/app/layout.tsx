@@ -3,7 +3,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'LeadAgent — Real Estate Admin Dashboard',
-  description: 'Real Estate Lead Conversion Agent for the Indian Market',
+  description: 'Real Estate Lead Conversion Agent for the UAE Market',
 };
 
 export default function RootLayout({

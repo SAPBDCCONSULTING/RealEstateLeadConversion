@@ -51,6 +51,10 @@ export interface CrmSyncLeadData {
     score?: string | null;
     scoreReason?: string | null;
     budget?: string | null;
+    budgetMin?: number | null;
+    budgetMax?: number | null;
+    currency?: string;
+    propertyPreference?: string | null;
     configuration?: string | null;
     purchaseTimeline?: string | null;
     purpose?: string | null;

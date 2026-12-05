@@ -136,9 +136,9 @@ export const DEFAULT_PAGE_SIZE = 20;
 export const MAX_PAGE_SIZE = 100;
 
 export const BILLING = {
-  DEFAULT_VISIT_FEE_INR: 500,
-  GST_RATE: 0.18,
-  CURRENCY: 'INR',
+  DEFAULT_VISIT_FEE_AED: 500,
+  TAX_RATE: 0,
+  CURRENCY: 'AED',
 } as const;
 
 // ─── Type Helpers ─────────────────────────────────────────
@@ -161,7 +161,7 @@ export interface PaginatedResponse<T> {
 export interface ProjectConfiguration {
   type: string;       // e.g., "2BHK", "3BHK"
   area: string;       // e.g., "1200 sq ft"
-  priceRange: string; // e.g., "₹80L - ₹1.2Cr"
+  priceRange: string; // e.g., "AED 80L - AED 1.2Cr"
 }
 
 export interface SourceDetail {
@@ -175,3 +175,7 @@ export interface SourceDetail {
   utmCampaign?: string;
   [key: string]: unknown;
 }
+
+export type PropertyPreference = 'OFF_PLAN' | 'READY' | 'EITHER';
+export type BuyerLanguage = 'en' | 'ar' | 'hi';
+export interface AedBudget { budget: string; budgetMin: number; budgetMax: number; currency: 'AED'; }

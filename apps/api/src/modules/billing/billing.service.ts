@@ -13,8 +13,8 @@ export class BillingService {
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
   ) {
-    this.visitFee = this.configService.get<number>('VISIT_FEE_INR', 500);
-    this.gstRate = this.configService.get<number>('GST_RATE', 0.18);
+    this.visitFee = this.configService.get<number>('VISIT_FEE_AED', 500);
+    this.gstRate = this.configService.get<number>('BILLING_TAX_RATE', 0);
   }
 
   /** Create a billing event for a completed visit */
@@ -25,7 +25,7 @@ export class BillingService {
         visitId,
         type: BillingEventType.VISIT_FEE,
         amount: this.visitFee,
-        currency: 'INR',
+        currency: 'AED',
         status: BillingEventStatus.PENDING,
       },
     });
@@ -118,7 +118,7 @@ export class BillingService {
     const pendingEvents = events.filter((e) => e.status === BillingEventStatus.PENDING);
     const pendingAmount = pendingEvents.reduce((sum, e) => sum + e.amount, 0);
     const totalVisitsCount = events.length;
-    const subscriptionBasePrice = 49999; // Standard monthly developer tier (₹49,999)
+    const subscriptionBasePrice = 4999; // Synthetic monthly POC fee
     const subtotal = subscriptionBasePrice + pendingAmount;
     const estimatedGst = Math.round(subtotal * this.gstRate);
     const estimatedTotal = subtotal + estimatedGst;
@@ -129,8 +129,9 @@ export class BillingService {
       pendingVisitFees: pendingAmount,
       subscriptionPlan: 'Developer Pro Tier',
       subscriptionMonthlyFee: subscriptionBasePrice,
-      currency: 'INR',
-      gstRate: '18%',
+      currency: 'AED',
+      gstRate: `${this.gstRate * 100}%`,
+      estimatedGst,
       estimatedCurrentMonthTotal: estimatedTotal,
       perVisitFee: this.visitFee,
     };

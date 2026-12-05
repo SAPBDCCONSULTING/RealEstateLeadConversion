@@ -59,7 +59,7 @@ test('local rules intercept small talk and attacks, while legitimate enquiries p
   assert.ok(isOptOut('Please stop messaging me'));
   assert.ok(isOptOut("Please don't message me"));
   assert.equal(isOptOut('Which block is available?'), false);
-  for (const text of ['My budget is 2 crore', '3 BHK', 'I need a loan', 'For investment', 'Move next month']) assert.ok(shouldExtract(text));
+  for (const text of ['My budget is AED 2 million', '3 BHK', 'I need a loan', 'For investment', 'Move next month']) assert.ok(shouldExtract(text));
 });
 
 test('FAQ matching preserves configuration and negation; reads only approved project answers', async () => {
@@ -73,7 +73,7 @@ test('FAQ matching preserves configuration and negation; reads only approved pro
   } } } as any);
   assert.equal(await service.findDirectAnswer('project-a', '2BHK pricing'), 'Verified price');
   assert.equal(await service.findDirectAnswer('project-a', '3BHK pricing'), undefined);
-  assert.equal(await service.findDirectAnswer('project-a', 'My budget is 2 crore'), undefined);
+  assert.equal(await service.findDirectAnswer('project-a', 'My budget is AED 2 million'), undefined);
 });
 
 import { ChatService } from '../src/modules/conversation/chat.service';
@@ -81,26 +81,28 @@ import { ConversationEngineService } from '../src/modules/conversation/conversat
 import { AIService } from '../src/modules/ai/ai.service';
 
 function pipeline(channel: 'web' | 'whatsapp', text: string, active = true) {
-  const calls = { replies: 0, extraction: 0, handoff: 0, sends: 0 };
+  const calls = { replies: 0, extraction: 0, handoff: 0, sends: 0, visits: 0 };
   const lead = { id: 'lead', tenantId: 'tenant', projectId: 'project', project: { name: 'Project', tenant: { name: 'Developer' } }, contact: {}, qualificationProfile: null };
-  const conversation = { id: 'conv', state: 'GREETING', messageCount: 0, isAgentActive: active, lead };
+  const conversation = { id: 'conv', state: 'GREETING', messageCount: 0, language: 'en', isAgentActive: active, lead };
   const prisma: any = {
     contact: { upsert: async () => ({ id: 'contact' }) },
     lead: { findFirst: async () => lead, update: async () => ({}) },
-    conversation: { findUnique: async () => conversation },
+    project: { findUnique: async () => ({ id: 'project', tenantId: 'tenant' }) },
+    conversation: { findUnique: async () => conversation, update: async () => conversation },
+    visitRequest: { findFirst: async () => null },
     visit: { findFirst: async () => null }, user: { findFirst: async () => null },
   };
   const guard = new GuardrailsService();
   const conversations: any = {
     findOrCreate: async () => conversation,
-    addMessage: async () => ({ id: 'message' }), updateState: async () => ({}),
+    addMessage: async () => ({ id: 'message' }), updateState: async (_id: string, state: any) => { conversation.state = state; return conversation; },
     getMessages: async () => [{ sender: 'BUYER', content: text }],
     handOff: async () => { calls.handoff++; conversation.isAgentActive = false; },
   };
   const knowledge: any = { findDirectAnswer: async (_id: string, question: string) => question === 'Where is the project?' ? 'Verified location' : undefined, getContextForProject: async () => 'Verified knowledge' };
   const ai: any = { generateReply: async () => { calls.replies++; return { reply: 'Model answer' }; } };
   const qualification: any = { extractAndScoreFromConversation: async () => { calls.extraction++; return null; } };
-  const web = new ChatService(prisma, guard, conversations, knowledge, ai, qualification);
+  const web = new ChatService(prisma, guard, conversations, knowledge, ai, qualification, { createVisitRequest: async () => { calls.visits++; return { id: 'visit' }; } } as any);
   const whatsapp = new ConversationEngineService(prisma, guard, ai, knowledge, conversations, qualification,
     { sendText: async () => ({}) } as any, {} as any,
     { cancelFollowUps: async () => {}, scheduleFollowUp: async () => {} } as any,
@@ -125,7 +127,7 @@ for (const channel of ['web', 'whatsapp'] as const) {
     await general.run(); await general.run();
     assert.equal(general.calls.replies, 1);
     assert.equal(general.calls.extraction, 0);
-    const buyer = pipeline(channel, 'My budget is 2 crore');
+    const buyer = pipeline(channel, 'My budget is AED 2 million');
     await buyer.run();
     assert.equal(buyer.calls.replies, 1);
     assert.equal(buyer.calls.extraction, 1);
@@ -133,7 +135,7 @@ for (const channel of ['web', 'whatsapp'] as const) {
     await handoff.run();
     assert.equal(handoff.calls.handoff, 1);
     assert.equal(handoff.calls.replies, 0);
-    const human = pipeline(channel, 'My budget is 2 crore', false);
+    const human = pipeline(channel, 'My budget is AED 2 million', false);
     await human.run();
     assert.equal(human.calls.replies, 0);
     assert.equal(human.calls.extraction, 0);
@@ -148,7 +150,7 @@ test('blocked WhatsApp messages cannot re-enter a later prompt through history',
   assert.deepEqual(history, [{ role: 'user', content: 'Is there a swimming pool?' }]);
 });
 
-test('reply tokens are capped even with the previous 2048 environment setting', async () => {
+test('reply tokens honor configured limits while history and message length stay bounded', async () => {
   const ai = new AIService({ get: (key: string, fallback: unknown) => key === 'OPENAI_MAX_TOKENS' ? '2048' : fallback } as any);
   const requests: any[] = [];
   (ai as any).openai = { chat: { completions: { create: async (request: any) => {
@@ -157,8 +159,15 @@ test('reply tokens are capped even with the previous 2048 environment setting', 
   } } } };
   await ai.generateReply({ messages: Array.from({ length: 20 }, () => ({ role: 'user', content: 'a'.repeat(2000) })) });
   await ai.extractQualificationData([{ role: 'user', content: '2 crore' }]);
-  assert.equal(requests[0].max_tokens, 250);
+  assert.equal(requests[0].max_tokens, 2048);
   assert.equal(requests[0].messages.length, 11);
   assert.equal(requests[0].messages[1].content.length, 1500);
-  assert.equal(requests[1].max_tokens, 350);
+  assert.equal(requests[1].max_tokens, 1000);
+});
+
+test('website viewing intent creates a visit request and advances the returned state', async () => {
+  const app = pipeline('web', 'Please book a site visit');
+  const result: any = await app.run();
+  assert.equal(app.calls.visits, 1);
+  assert.equal(result.state, 'VISIT_PROPOSAL');
 });

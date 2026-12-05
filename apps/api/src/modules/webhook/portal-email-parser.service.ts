@@ -1,3 +1,4 @@
+import { normalizePhone, parseAedBudget } from '../market/uae';
 import { Injectable, Logger } from '@nestjs/common';
 
 export interface PortalEmailPayload {
@@ -15,7 +16,7 @@ export interface ExtractedPortalLead {
   phone: string;
   email?: string;
   projectName?: string;
-  portal: '99acres' | 'magicbricks' | 'housing' | 'portal';
+  portal: 'bayut' | 'propertyfinder' | 'dubizzle' | '99acres' | 'magicbricks' | 'housing' | 'portal';
   budget?: string;
   configuration?: string;
   comments?: string;
@@ -75,6 +76,10 @@ export class PortalEmailParserService {
   }
 
   private detectPortal(payload: PortalEmailPayload): ExtractedPortalLead['portal'] {
+    const source = `${payload.source || ''} ${payload.sender || ''} ${payload.subject || ''}`.toLowerCase();
+    if (source.includes('bayut')) return 'bayut';
+    if (/property\s*finder/.test(source)) return 'propertyfinder';
+    if (source.includes('dubizzle')) return 'dubizzle';
     if (payload.source) {
       const src = payload.source.toLowerCase();
       if (src.includes('99acres')) return '99acres';
@@ -94,16 +99,16 @@ export class PortalEmailParserService {
     // Look for explicit labels first: Mobile:, Phone:, Contact:, Contact No:
     const labelMatch = text.match(/(?:mobile|phone|contact(?:\s*no)?|contact\s*number)[\s:]+([+\d\s\-]{10,15})/i);
     if (labelMatch) {
-      const clean = this.normalizeIndianPhone(labelMatch[1]);
+      const clean = this.normalizePortalPhone(labelMatch[1]);
       if (clean) return clean;
     }
 
-    // Regex match for Indian phone numbers (10 digits starting with 6-9)
-    const phoneRegex = /(?:\+?91[\-\s]?)?[6789]\d{9}\b/g;
+    // UAE mobile numbers; explicit phone labels above also support international buyers.
+    const phoneRegex = /(?:\+?971[\-\s]?5\d{8}|05\d{8})\b/g;
     const matches = text.match(phoneRegex);
     if (matches && matches.length > 0) {
       for (const m of matches) {
-        const clean = this.normalizeIndianPhone(m);
+        const clean = this.normalizePortalPhone(m);
         if (clean) return clean;
       }
     }
@@ -111,19 +116,7 @@ export class PortalEmailParserService {
     return null;
   }
 
-  private normalizeIndianPhone(raw: string): string | null {
-    const digits = raw.replace(/\D/g, '');
-    if (digits.length === 10 && /^[6-9]/.test(digits)) {
-      return `+91${digits}`;
-    }
-    if (digits.length === 12 && digits.startsWith('91') && /^[6-9]/.test(digits.substring(2))) {
-      return `+${digits}`;
-    }
-    if (digits.length === 11 && digits.startsWith('0') && /^[6-9]/.test(digits.substring(1))) {
-      return `+91${digits.substring(1)}`;
-    }
-    return null;
-  }
+  private normalizePortalPhone(raw: string): string | null { try { return normalizePhone(raw); } catch { return null; } }
 
   private extractName(text: string, portal: string): string | undefined {
     const namePatterns = [
@@ -185,9 +178,7 @@ export class PortalEmailParserService {
   }
 
   private extractBudget(text: string): string | undefined {
-    const match = text.match(/(?:budget|price\s*range)[\s:]+([^\r\n,;]+)/i) ||
-                  text.match(/(?:₹|rs\.?|inr)?\s*(\d+(?:\.\d+)?\s*(?:cr|crore|lakh|lakhs))/i);
-    return match ? match[1].trim() : undefined;
+    return parseAedBudget(text)?.budget;
   }
 
   private extractComments(text: string): string | undefined {
