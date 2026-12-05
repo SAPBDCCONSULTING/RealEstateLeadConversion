@@ -40,8 +40,8 @@ async function bootstrap() {
     credentials: true,
   });
 
-  const port = configService.get<number>('API_PORT', 3001);
-  await app.listen(port);
+  const port = configService.get<number>('PORT') || configService.get<number>('API_PORT', 3001);
+  await app.listen(port, '0.0.0.0');
   logger.log(`🚀 API server running on http://localhost:${port}/${prefix}`);
 }
 

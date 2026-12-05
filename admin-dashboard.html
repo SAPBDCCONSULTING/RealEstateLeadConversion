@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Real Estate Lead Conversion — Admin Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+    body { font-family: 'Inter', sans-serif; }
+    .sidebar-item.active { background: rgba(16, 185, 129, 0.1); border-left: 4px solid #10b981; }
+    .sidebar-item:hover { background: rgba(16, 185, 129, 0.05); }
+    .status-badge { display: inline-flex; align-items: center; padding: 0.25rem 0.75rem; border-radius: 9999px; font-size: 0.75rem; font-weight: 600; }
+    .status-hot { background: #fecaca; color: #991b1b; }
+    .status-warm { background: #fed7aa; color: #92400e; }
+    .status-cold { background: #d1d5db; color: #374151; }
+    .status-new { background: #dbeafe; color: #1e40af; }
+    .status-qualified { background: #d1fae5; color: #065f46; }
+    .status-visit-booked { background: #e0e7ff; color: #3730a3; }
+    .status-lost { background: #f3f4f6; color: #4b5563; }
+    .ai-badge { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+    .human-badge { background: #fffbeb; color: #713f12; border: 1px solid #fde68a; }
+    .view-container { display: none; }
+    .view-container.active { display: block; }
+    .message-ai { background: #f0fdf4; border-radius: 0.75rem; padding: 0.75rem 1rem; margin-bottom: 0.75rem; border: 1px solid #bbf7d0; }
+    .message-buyer { background: #ffffff; border-radius: 0.75rem; padding: 0.75rem 1rem; margin-bottom: 0.75rem; border: 1px solid #e5e7eb; }
+  </style>
+  <style>
+    /* Critical layout fallback */
+    .flex { display: flex; }
+    .h-screen { height: 100vh; }
+    .overflow-hidden { overflow: hidden; }
+    .overflow-y-auto { overflow-y: auto; }
+    .flex-1 { flex: 1 1 0%; min-width: 0; }
+    .w-64 { width: 16rem; }
+    .border-r { border-right-width: 1px; }
+    .bg-white { background-color: #ffffff; }
+    .p-6 { padding: 1.5rem; }
+    .p-4 { padding: 1rem; }
+    .mb-8 { margin-bottom: 2rem; }
+    .grid { display: grid; }
+    .grid-cols-1 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+    .gap-6 { gap: 1.5rem; }
+    .rounded-xl { border-radius: 0.75rem; }
+    .shadow-sm { box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); }
+    table { table-layout: fixed; width: 100%; border-collapse: collapse; }
+  </style>
+</head>
+<body class="flex bg-gray-50 text-gray-900 h-screen overflow-hidden">
+
+  <!-- Sidebar -->
+  <aside class="w-64 bg-white border-r border-gray-200 h-screen flex flex-col hidden md:block">
+    <div class="p-6 border-b border-gray-200">
+      <div class="flex items-center gap-2">
+        <div class="w-8 h-8 bg-emerald-600 rounded-lg flex items-center justify-center text-white">
+          <i class="fa fa-home"></i>
+        </div>
+        <span class="font-bold text-xl tracking-tight text-gray-800">LeadAgent</span>
+      </div>
+      <p class="text-xs text-gray-500 mt-1">Admin Dashboard</p>
+    </div>
+
+    <nav class="p-4 space-y-1">
+      <div class="text-xs font-semibold text-gray-400 uppercase tracking-wider px-6 mb-4">Navigation</div>
+      
+      <div onclick="switchView('dashboard')" id="nav-dashboard" class="sidebar-item active flex items-center gap-3 px-4 py-3 rounded-lg cursor-pointer transition-colors">
+        <i class="fa fa-chart-line w-5 text-emerald-600"></i>
+        <span class="text-sm font-medium text-gray-700">Dashboard</span>
+      </div>
+      <div onclick="switchView('leads')" id="nav-leads" class="sidebar-item flex items-center gap-3 px-4 py-3 rounded-lg cursor-pointer transition-colors">
+        <i class="fa fa-users w-5 text-gray-500"></i>
+        <span class="text-sm font-medium text-gray-700">Leads</span>
+        <span class="ml-auto bg-gray-100 text-gray-600 text-xs px-2 py-0.5 rounded-full">24</span>
+      </div>
+      <div onclick="switchView('conversations')" id="nav-conversations" class="sidebar-item flex items-center gap-3 px-4 py-3 rounded-lg cursor-pointer transition-colors">
+        <i class="fa fa-comments w-5 text-gray-500"></i>
+        <span class="text-sm font-medium text-gray-700">Conversations</span>
+        <span class="ml-auto bg-red-100 text-red-600 text-xs px-2 py-0.5 rounded-full">3</span>
+      </div>
+      <div onclick="switchView('visits')" id="nav-visits" class="sidebar-item flex items-center gap-3 px-4 py-3 rounded-lg cursor-pointer transition-colors">
+        <i class="fa fa-calendar w-5 text-gray-500"></i>
+        <span class="text-sm font-medium text-gray-700">Site Visits</span>
+      </div>
+      <div onclick="switchView('knowledge')" id="nav-knowledge" class="sidebar-item flex items-center gap-3 px-4 py-3 rounded-lg cursor-pointer transition-colors">
+        <i class="fa fa-book w-5 text-gray-500"></i>
+        <span class="text-sm font-medium text-gray-700">Knowledge Base</span>
+      </div>
+      <div onclick="switchView('settings')" id="nav-settings" class="sidebar-item flex items-center gap-3 px-4 py-3 rounded-lg cursor-pointer transition-colors">
+        <i class="fa fa-cog w-5 text-gray-500"></i>
+        <span class="text-sm font-medium text-gray-700">Settings</span>
+      </div>
+
+      <div class="mt-8 pt-6 border-t border-gray-200">
+        <div class="text-xs font-semibold text-gray-400 uppercase tracking-wider px-6 mb-4">Account</div>
+        <div class="flex items-center gap-3 px-4 py-3 rounded-lg cursor-pointer hover:bg-gray-50 transition-colors">
+          <div class="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-600">
+            <i class="fa fa-user"></i>
+          </div>
+          <div>
+            <p class="text-sm font-medium text-gray-800">Admin User</p>
+            <p class="text-xs text-gray-500">admin@realestate.com</p>
+          </div>
+        </div>
+      </div>
+    </nav>
+  </aside>
+
+  <!-- Mobile Sidebar Toggle -->
+  <div class="md:hidden fixed top-4 left-4 z-50">
+    <button onclick="toggleMobileSidebar()" class="bg-white p-2 rounded-lg shadow-lg text-gray-700">
+      <i class="fa fa-bars"></i>
+    </button>
+  </div>
+
+  <!-- Main Content -->
+  <main class="flex-1 h-screen overflow-y-auto bg-gray-50 p-6 md:p-8" id="mainContent">
+    
+    <!-- Header -->
+    <header class="flex justify-between items-center mb-8">
+      <div>
+        <h1 id="pageTitle" class="text-2xl font-bold text-gray-800">Dashboard</h1>
+        <p class="text-gray-500 text-sm" id="pageSubtitle">Overview of lead conversion performance</p>
+      </div>
+      <div class="flex items-center gap-3">
+        <span class="hidden sm:block w-px h-5 bg-gray-300"></span>
+        <button class="flex items-center gap-2 px-4 py-2 bg-white border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors">
+          <i class="fa fa-download text-gray-500"></i>
+          <span>Export</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Stat Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+      <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
+        <div class="flex justify-between items-start">
+          <div>
+            <p class="text-sm font-medium text-gray-500">Total Leads</p>
+            <h3 class="text-3xl font-bold text-gray-800 mt-1">1,247</h3>
+          </div>
+          <div class="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center text-blue-600">
+            <i class="fa fa-users"></i>
+          </div>
+        </div>
+        <p class="text-xs text-green-600 mt-3 flex items-center gap-1">
+          <i class="fa fa-arrow-up"></i> +12% this month
+        </p>
+      </div>
+
+      <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
+        <div class="flex justify-between items-start">
+          <div>
+            <p class="text-sm font-medium text-gray-500">Active Conversations</p>
+            <h3 class="text-3xl font-bold text-gray-800 mt-1">89</h3>
+          </div>
+          <div class="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center text-green-600">
+            <i class="fa fa-comments"></i>
+          </div>
+        </div>
+        <p class="text-xs text-gray-600 mt-3">AI handling: 72%</p>
+      </div>
+
+      <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
+        <div class="flex justify-between items-start">
+          <div>
+            <p class="text-sm font-medium text-gray-500">Site Visits Booked</p>
+            <h3 class="text-3xl font-bold text-gray-800 mt-1">234</h3>
+          </div>
+          <div class="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center text-purple-600">
+            <i class="fa fa-calendar"></i>
+          </div>
+        </div>
+        <p class="text-xs text-green-600 mt-3 flex items-center gap-1">
+          <i class="fa fa-arrow-up"></i> +8% vs last week
+        </p>
+      </div>
+
+      <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
+        <div class="flex justify-between items-start">
+          <div>
+            <p class="text-sm font-medium text-gray-500">Conversion Rate</p>
+            <h3 class="text-3xl font-bold text-gray-800 mt-1">18.4%</h3>
+          </div>
+          <div class="w-10 h-10 bg-indigo-100 rounded-lg flex items-center justify-center text-indigo-600">
+            <i class="fa fa-chart-pie"></i>
+          </div>
+        </div>
+        <p class="text-xs text-gray-600 mt-3">Target: 20%</p>
+      </div>
+    </div>
+
+    <!-- Charts Row -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+      <div class="lg:col-span-2 bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
+        <h3 class="text-lg font-semibold text-gray-800 mb-6">Lead Conversion Trend</h3>
+        <div class="h-64">
+          <canvas id="conversionChart"></canvas>
+        </div>
+      </div>
+      <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
+        <h3 class="text-lg font-semibold text-gray-800 mb-6">Lead Status Distribution</h3>
+        <div class="h-64">
+          <canvas id="statusChart"></canvas>
+        </div>
+    </div>
+    </div>
+    <!-- VIEWS SECTION -->
+    
+    <!-- Dashboard View -->
+    <section id="view-dashboard" class="view-container active">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2 bg-white p-6 rounded-xl border border-gray-200 shadow-sm mb-6 lg:mb-0">
+          <h3 class="text-lg font-semibold text-gray-800 mb-4">Recent Leads</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead>
+                <tr class="border-b border-gray-200">
+                  <th class="pb-3 font-medium text-gray-500">Buyer</th>
+                  <th class="pb-3 font-medium text-gray-500">Phone</th>
+                  <th class="pb-3 font-medium text-gray-500">Project</th>
+                  <th class="pb-3 font-medium text-gray-500">Status</th>
+                  <th class="pb-3 font-medium text-gray-500">Score</th>
+                  <th class="pb-3 font-medium text-gray-500">Last Contact</th>
+                </tr>
+              </thead>
+              <tbody id="recentLeadsTable">
+                <!-- Populated by JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="lg:col-span-1 space-y-6">
+          <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
+            <h3 class="text-lg font-semibold text-gray-800 mb-4">AI Takeover Queue</h3>
+            <div class="space-y-4" id="takeoverQueue">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+          <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
+            <h3 class="text-lg font-semibold text-gray-800 mb-4">Quick Actions</h3>
+            <div class="space-y-3">
+              <button class="w-full py-3 px-4 bg-white border border-gray-300 rounded-lg text-left font-medium text-gray-700 hover:bg-gray-50 transition-colors flex items-center gap-3">
+                <i class="fa fa-plus text-blue-600"></i>
+                Add Knowledge Item
+              </button>
+              <button class="w-full py-3 px-4 bg-white border border-gray-300 rounded-lg text-left font-medium text-gray-700 hover:bg-gray-50 transition-colors flex items-center gap-3">
+                <i class="fa fa-sync text-gray-600"></i>
+                Sync WhatsApp Webhooks
+              </button>
+              <button class="w-full py-3 px-4 bg-white border border-gray-300 rounded-lg text-left font-medium text-gray-700 hover:bg-gray-50 transition-colors flex items-center gap-3">
+                <i class="fa fa-users text-green-600"></i>
+                Assign Leads to Agents
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <!-- Leads View -->
+    <section id="view-leads" class="view-container">
+      <div class="flex justify-between items-center mb-6">
+        <div>
+          <h2 class="text-xl font-bold text-gray-800">Lead Management</h2>
+          <p class="text-gray-500 text-sm">View, filter, and manage all buyer leads</p>
+        </div>
+        <button class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium shadow-md transition-colors flex items-center gap-2">
+          <i class="fa fa-plus"></i> Add Lead
+        </button>
+      </div>
+
+      <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
+        <div class="flex flex-wrap gap-4 mb-6">
+          <div class="relative">
+            <i class="fa fa-search absolute left-3 top-3 text-gray-400"></i>
+            <input type="text" placeholder="Search leads by name, phone, or project..." class="w-full md:w-80 pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none">
+          </div>
+          <select class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none bg-white">
+            <option>All Status</option>
+            <option>New</option>
+            <option>Qualified</option>
+            <option>Visit Booked</option>
+            <option>Lost</option>
+          </select>
+          <select class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none bg-white">
+            <option>All Projects</option>
+            <option>Luxury Towers - Bandra</option>
+            <option>Green Valley Homes - Pune</option>
+            <option>Skyline Residency - Bangalore</option>
+          </select>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead>
+              <tr class="border-b border-gray-200 bg-gray-50">
+                <th class="pb-3 font-medium text-gray-500">Lead</th>
+                <th class="pb-3 font-medium text-gray-500">Contact</th>
+                <th class="pb-3 font-medium text-gray-500">Profile</th>
+                <th class="pb-3 font-medium text-gray-500">Status</th>
+                <th class="pb-3 font-medium text-gray-500">Score</th>
+                <th class="pb-3 font-medium text-gray-500">Assigned To</th>
+                <th class="pb-3 font-medium text-gray-500">Action</th>
+              </tr>
+            </thead>
+              <tbody id="leadsTableBody">
+                <!-- Populated by JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+    <!-- Conversations View -->
+    <section id="view-conversations" class="view-container">
+      <div class="flex justify-between items-center mb-6">
+        <div>
+          <h2 class="text-xl font-bold text-gray-800">Conversations</h2>
+          <p class="text-gray-500 text-sm">Monitor AI chats and take over when needed</p>
+        </div>
+        <div class="flex gap-2">
+          <select class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none bg-white">
+            <option>All Conversations</option>
+            <option>AI Active</option>
+            <option>Human Takeover</option>
+            <option>Needs Attention</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 h-[calc(100vh-240px)]">
+        <!-- Conversation List -->
+        <div class="lg:col-span-1 bg-white rounded-xl border border-gray-200 shadow-sm flex flex-col h-full">
+          <div class="p-4 border-b border-gray-200">
+            <h3 class="font-semibold text-gray-800">Active Chats</h3>
+            <p class="text-xs text-gray-500 mt-1">12 conversations</p>
+          </div>
+          <div class="overflow-y-auto flex-1 p-0" id="conversationList">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+
+        <!-- Chat Window -->
+        <div class="lg:col-span-2 bg-white rounded-xl border border-gray-200 shadow-sm flex flex-col h-full" id="chatWindow">
+          <div class="p-4 border-b border-gray-200 flex justify-between items-center">
+            <div>
+              <h3 class="font-semibold text-gray-800" id="chatContactName">Select a conversation</h3>
+              <p class="text-xs text-gray-500" id="chatContactPhone">No conversation selected</p>
+            </div>
+            <div class="flex gap-2">
+              <button class="px-3 py-1 bg-red-50 text-red-600 text-xs font-medium rounded-lg hover:bg-red-100 transition-colors flex items-center gap-1">
+                <i class="fa fa-user-slash"></i> Human Takeover
+              </button>
+              <button class="px-3 py-1 bg-emerald-50 text-emerald-600 text-xs font-medium rounded-lg hover:bg-emerald-100 transition-colors flex items-center gap-1">
+                <i class="fa fa-robot"></i> Resume AI
+              </button>
+            </div>
+          </div>
+
+          <div class="flex-1 overflow-y-auto p-6 space-y-4" id="chatMessages">
+            <!-- Populated by JS -->
+          </div>
+
+          <div class="p-4 border-t border-gray-200 bg-gray-50">
+            <div class="flex gap-2">
+              <input type="text" placeholder="Type a message..." class="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none">
+              <button class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-colors">
+                <i class="fa fa-paper-plane"></i>
+              </button>
+            </div>
+            <p class="text-xs text-gray-400 mt-2">AI suggestions will appear here when available</p>
+          </div>
+        </div>
+      </div>
+    </section>
+    <!-- Visits View -->
+    <section id="view-visits" class="view-container">
+      <div class="flex justify-between items-center mb-6">
+        <div>
+          <h2 class="text-xl font-bold text-gray-800">Site Visits</h2>
+          <p class="text-gray-500 text-sm">Schedule, confirm, and track property site visits</p>
+        </div>
+        <button class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium shadow-md transition-colors flex items-center gap-2">
+          <i class="fa fa-calendar-plus"></i> Schedule Visit
+        </button>
+      </div>
+
+      <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead>
+              <tr class="border-b border-gray-200 bg-gray-50">
+                <th class="pb-3 font-medium text-gray-500">Buyer</th>
+                <th class="pb-3 font-medium text-gray-500">Property</th>
+                <th class="pb-3 font-medium text-gray-500">Date & Time</th>
+                <th class="pb-3 font-medium text-gray-500">Status</th>
+                <th class="pb-3 font-medium text-gray-500">Agent</th>
+                <th class="pb-3 font-medium text-gray-500">Action</th>
+              </tr>
+            </thead>
+              <tbody id="visitsTableBody">
+                <!-- Populated by JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+    <!-- Knowledge Base View -->
+    <section id="view-knowledge" class="view-container">
+      <div class="flex justify-between items-center mb-6">
+        <div>
+          <h2 class="text-xl font-bold text-gray-800">Knowledge Base</h2>
+          <p class="text-gray-500 text-sm">Manage project FAQs that the AI uses to answer buyers</p>
+        </div>
+        <button class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium shadow-md transition-colors flex items-center gap-2">
+          <i class="fa fa-plus"></i> Add Item
+        </button>
+      </div>
+
+      <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">
+            <h4 class="font-medium text-gray-800">Pricing</h4>
+            <p class="text-sm text-gray-500 mt-1">8 items • 6 approved</p>
+            <div class="flex gap-2 mt-3">
+              <span class="bg-emerald-100 text-emerald-700 text-xs px-2 py-1 rounded">Approved: 6</span>
+              <span class="bg-gray-100 text-gray-600 text-xs px-2 py-1 rounded">Pending: 2</span>
+            </div>
+          </div>
+          <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">
+            <h4 class="font-medium text-gray-800">Amenities</h4>
+            <p class="text-sm text-gray-500 mt-1">5 items • 4 approved</p>
+            <div class="flex gap-2 mt-3">
+              <span class="bg-emerald-100 text-emerald-700 text-xs px-2 py-1 rounded">Approved: 4</span>
+              <span class="bg-gray-100 text-gray-600 text-xs px-2 py-1 rounded">Pending: 1</span>
+            </div>
+          </div>
+          <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">
+            <h4 class="font-medium text-gray-800">Legal & RERA</h4>
+            <p class="text-sm text-gray-500 mt-1">3 items • 3 approved</p>
+            <div class="flex gap-2 mt-3">
+              <span class="bg-emerald-100 text-emerald-700 text-xs px-2 py-1 rounded">Approved: 3</span>
+              <span class="bg-gray-100 text-gray-600 text-xs px-2 py-1 rounded">Pending: 0</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-8">
+          <h4 class="font-semibold text-gray-800 mb-4">All Knowledge Items</h4>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead>
+                <tr class="border-b border-gray-200">
+                  <th class="pb-3 font-medium text-gray-500">Category</th>
+                  <th class="pb-3 font-medium text-gray-500">Question</th>
+                  <th class="pb-3 font-medium text-gray-500">Answer</th>
+                  <th class="pb-3 font-medium text-gray-500">Status</th>
+                  <th class="pb-3 font-medium text-gray-500">Action</th>
+                </tr>
+              </thead>
+                <tbody id="knowledgeTableBody">
+                  <!-- Populated by JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <!-- Settings View -->
+    <section id="view-settings" class="view-container">
+      <h2 class="text-xl font-bold text-gray-800 mb-6">Settings</h2>
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div class="lg:col-span-2 space-y-6">
+          <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
+            <h3 class="text-lg font-semibold text-gray-800 mb-4">WhatsApp Configuration</h3>
+            <div class="space-y-4">
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Provider</label>
+                <select class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none bg-white">
+                  <option>Meta Cloud API</option>
+                  <option>Gupshup</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Phone Number ID</label>
+                <input type="text" placeholder="Enter Meta Phone Number ID" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none bg-white">
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Access Token</label>
+                <input type="password" placeholder="Enter access token" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none bg-white">
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Verify Token</label>
+                <input type="text" value="lead_agent_verify_token_123" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none bg-white">
+              </div>
+              <button class="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-medium transition-colors">Save WhatsApp Config</button>
+            </div>
+          </div>
+          <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
+            <h3 class="text-lg font-semibold text-gray-800 mb-4">AI Configuration</h3>
+            <div class="space-y-4">
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">AI Provider</label>
+                <select class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none bg-white">
+                  <option>OpenAI GPT-4o-mini</option>
+                  <option>OpenRouter</option>
+                  <option>Azure OpenAI</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Model</label>
+                <input type="text" value="gpt-4o-mini" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none bg-white">
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">API Key</label>
+                <input type="password" placeholder="sk-..." class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none bg-white">
+              </div>
+              <div class="flex items-center gap-2">
+                <input type="checkbox" class="rounded text-emerald-600 focus:ring-emerald-500">
+                <label class="text-sm text-gray-600">Enable rule-based fallback when AI is unavailable</label>
+              </div>
+              <button class="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-medium transition-colors">Save AI Config</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-6">
+          <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
+            <h3 class="text-lg font-semibold text-gray-800 mb-4">Follow-up Settings</h3>
+            <div class="space-y-4">
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">First Follow-up (hours)</label>
+                <input type="number" value="2" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none bg-white">
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Second Follow-up (hours)</label>
+                <input type="number" value="24" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none bg-white">
+              </div>
+              <button class="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-medium transition-colors">Save Follow-up Settings</button>
+            </div>
+          </div>
+
+          <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
+            <h3 class="text-lg font-semibold text-gray-800 mb-4">System Status</h3>
+            <div class="space-y-3">
+              <div class="flex justify-between items-center">
+                <span class="text-sm text-gray-600">WhatsApp Connection</span>
+                <span class="flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                  <span class="text-xs font-medium text-emerald-600">Connected</span>
+                </span>
+              </div>
+              <div class="flex justify-between items-center">
+                <span class="text-sm text-gray-600">AI Service</span>
+                <span class="flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                  <span class="text-xs font-medium text-emerald-600">Online</span>
+                </span>
+              </div>
+              <div class="flex justify-between items-center">
+                <span class="text-sm text-gray-600">Database</span>
+                <span class="flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                  <span class="text-xs font-medium text-emerald-600">Healthy</span>
+                </span>
+              </div>
+              <div class="flex justify-between items-center">
+                <span class="text-sm text-gray-600">Redis Queue</span>
+                <span class="flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                  <span class="text-xs font-medium text-emerald-600">Running</span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Mobile Sidebar Overlay -->
+  <div id="mobileOverlay" class="fixed inset-0 bg-black opacity-50 z-40 hidden md:hidden" onclick="toggleMobileSidebar()"></div>
+
+  <footer class="md:hidden text-center py-4 text-gray-400 text-xs border-t border-gray-200 bg-white">
+    Real Estate Lead Conversion Agent &copy; 2026
+  </footer>
+  <script>
+    const recentLeads = [
+      { name: 'Rahul Sharma', phone: '+91 98765 43210', project: 'Luxury Towers - Bandra', status: 'qualified', score: 'hot', time: '2 min ago' },
+      { name: 'Priya Patel', phone: '+91 98234 56789', project: 'Green Valley Homes - Pune', status: 'new', score: 'warm', time: '15 min ago' },
+      { name: 'Amit Singh', phone: '+91 91234 56780', project: 'Skyline Residency - Bangalore', status: 'visit-booked', score: 'hot', time: '1 hour ago' },
+      { name: 'Neha Reddy', phone: '+91 99876 54321', project: 'Luxury Towers - Bandra', status: 'new', score: 'cold', time: '3 hours ago' },
+      { name: 'Vikram Joshi', phone: '+91 98765 12345', project: 'Green Valley Homes - Pune', status: 'lost', score: 'cold', time: '5 hours ago' },
+    ];
+
+    const leadsData = [
+      { id: 1, name: 'Rahul Sharma', phone: '+91 98765 43210', project: 'Luxury Towers - Bandra', profile: '2BHK  1.5 Cr  Immediate', status: 'qualified', score: 'HOT', agent: 'Sarah Dsouza', time: '2 min ago' },
+      { id: 2, name: 'Priya Patel', phone: '+91 98234 56789', project: 'Green Valley Homes - Pune', profile: '3BHK  2.2 Cr  3 months', status: 'new', score: 'WARM', agent: 'Unassigned', time: '15 min ago' },
+      { id: 3, name: 'Amit Singh', phone: '+91 91234 56780', project: 'Skyline Residency - Bangalore', profile: '3BHK  1.8 Cr  6 months', status: 'visit-booked', score: 'HOT', agent: 'Rajesh Kumar', time: '1 hour ago' },
+      { id: 4, name: 'Neha Reddy', phone: '+91 99876 54321', project: 'Luxury Towers - Bandra', profile: '2BHK  90 Lakh  1 year', status: 'new', score: 'COLD', agent: 'Unassigned', time: '3 hours ago' },
+      { id: 5, name: 'Vikram Joshi', phone: '+91 98765 12345', project: 'Green Valley Homes - Pune', profile: '4BHK  3.5 Cr  Immediate', status: 'lost', score: 'COLD', agent: 'Sarah Dsouza', time: '5 hours ago' },
+      { id: 6, name: 'Sneha Iyer', phone: '+91 97654 32109', project: 'Skyline Residency - Bangalore', profile: '2BHK  1.2 Cr  3 months', status: 'qualified', score: 'WARM', agent: 'Rajesh Kumar', time: '6 hours ago' },
+    ];
+    const conversations = [
+      { id: 1, name: 'Rahul Sharma', phone: '+91 98765 43210', lastMsg: 'Can you share the floor plan?', time: '2 min ago', ai: true, unread: 1 },
+      { id: 2, name: 'Priya Patel', phone: '+91 98234 56789', lastMsg: 'Is possession ready?', time: '15 min ago', ai: true, unread: 0 },
+      { id: 3, name: 'Amit Singh', phone: '+91 91234 56780', lastMsg: 'I want to book a visit for Saturday', time: '1 hour ago', ai: false, unread: 2 },
+      { id: 4, name: 'Neha Reddy', phone: '+91 99876 54321', lastMsg: 'What is the RERA number?', time: '3 hours ago', ai: true, unread: 0 },
+    ];
+
+    const visitsData = [
+      { buyer: 'Rahul Sharma', property: 'Luxury Towers - Bandra', datetime: 'Today, 11:00 AM', status: 'confirmed', agent: 'Sarah Dsouza' },
+      { buyer: 'Amit Singh', property: 'Skyline Residency - Bangalore', datetime: 'Tomorrow, 3:00 PM', status: 'pending', agent: 'Rajesh Kumar' },
+      { buyer: 'Sneha Iyer', property: 'Skyline Residency - Bangalore', datetime: 'Tomorrow, 10:00 AM', status: 'pending', agent: 'Rajesh Kumar' },
+      { buyer: 'Karan Mehta', property: 'Green Valley Homes - Pune', datetime: 'Yesterday, 4:00 PM', status: 'completed', agent: 'Sarah Dsouza' },
+      { buyer: 'Ananya Verma', property: 'Luxury Towers - Bandra', datetime: 'Yesterday, 2:00 PM', status: 'declined', agent: 'Unassigned' },
+    ];
+
+    const knowledgeData = [
+      { category: 'Pricing', question: 'What is the price of 2BHK?', answer: '2BHK apartments start at INR1.15 Cr.', status: 'approved' },
+      { category: 'Pricing', question: 'Are there any hidden charges?', answer: 'No hidden charges. GST and registration extra.', status: 'approved' },
+      { category: 'Pricing', question: 'Payment plan options?', answer: '20% booking, 40% construction, 40% possession.', status: 'pending' },
+      { category: 'Amenities', question: 'Is there a swimming pool?', answer: 'Yes, rooftop infinity pool on 20th floor.', status: 'approved' },
+      { category: 'Amenities', question: 'Gym facilities?', answer: 'Fully equipped gym on 5th floor.', status: 'pending' },
+      { category: 'Legal & RERA', question: 'RERA registration number?', answer: 'P5180000XXXX', status: 'approved' },
+    ];
+
+    const takeoverQueue = [
+      { name: 'Amit Singh', phone: '+91 91234 56780', msg: 'I want to speak to a human agent', time: '5 min ago' },
+      { name: 'Neha Reddy', phone: '+91 99876 54321', msg: 'Call me regarding pricing', time: '30 min ago' },
+    ];
+    function statusBadge(status) {
+      const map = { new: 'status-new', qualified: 'status-qualified', 'visit-booked': 'status-visit-booked', lost: 'status-lost' };
+      return '<span class="status-badge ' + (map[status] || 'status-new') + '">' + status.replace('-', ' ').toUpperCase() + '</span>';
+    }
+
+    function scoreBadge(score) {
+      const map = { hot: 'status-hot', warm: 'status-warm', cold: 'status-cold' };
+      return '<span class="status-badge ' + (map[score] || 'status-cold') + '">' + score.toUpperCase() + '</span>';
+    }
+
+    function switchView(viewId) {
+      document.querySelectorAll('.sidebar-item').forEach(el => el.classList.remove('active'));
+      const navEl = document.getElementById('nav-' + viewId);
+      if (navEl) navEl.classList.add('active');
+      document.querySelectorAll('.view-container').forEach(el => el.classList.remove('active'));
+      document.getElementById('view-' + viewId).classList.add('active');
+      const titles = {
+        dashboard: ['Dashboard', 'Overview of lead conversion performance'],
+        leads: ['Lead Management', 'View, filter, and manage all buyer leads'],
+        conversations: ['Conversations', 'Monitor AI chats and take over when needed'],
+        visits: ['Site Visits', 'Schedule, confirm, and track property site visits'],
+        knowledge: ['Knowledge Base', 'Manage project FAQs that the AI uses to answer buyers'],
+        settings: ['Settings', 'Configure WhatsApp, AI, and system preferences']
+      };
+      const [title, subtitle] = titles[viewId] || titles.dashboard;
+      document.getElementById('pageTitle').textContent = title;
+      document.getElementById('pageSubtitle').textContent = subtitle;
+    }
+
+    function toggleMobileSidebar() {
+      document.getElementById('mobileOverlay').classList.toggle('hidden');
+    }
+    function renderRecentLeads() {
+      const tbody = document.getElementById('recentLeadsTable');
+      tbody.innerHTML = recentLeads.map(l => `
+        <tr class="border-b border-gray-100 hover:bg-gray-50 transition-colors">
+          <td class="pb-3">${l.name}</td>
+          <td class="pb-3 text-gray-600">${l.phone}</td>
+          <td class="pb-3 text-gray-600">${l.project}</td>
+          <td class="pb-3">${statusBadge(l.status)}</td>
+          <td class="pb-3">${scoreBadge(l.score)}</td>
+          <td class="pb-3 text-xs text-gray-400">${l.time}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderLeadsTable() {
+      const tbody = document.getElementById('leadsTableBody');
+      tbody.innerHTML = leadsData.map(l => `
+        <tr class="border-b border-gray-100 hover:bg-gray-50 transition-colors">
+          <td class="pb-3"><div class="flex items-center gap-2"><div class="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 text-xs font-bold">${l.name.charAt(0)}</div><div><div class="font-medium text-gray-800">${l.name}</div><div class="text-xs text-gray-500">${l.project}</div></div></div></td>
+          <td class="pb-3 text-gray-600">${l.phone}</td><td class="pb-3 text-gray-600 max-w-[200px] truncate">${l.profile}</td><td class="pb-3">${statusBadge(l.status)}</td><td class="pb-3">${scoreBadge(l.score)}</td><td class="pb-3 text-gray-600">${l.agent}</td><td class="pb-3"><button class="text-emerald-600 text-sm hover:underline">View</button></td></tr>
+      `).join('');
+    }
+    function renderConversations() {
+      const list = document.getElementById('conversationList');
+      list.innerHTML = conversations.map(c => `
+        <div onclick="openConversation(${c.id})" class="p-4 border-b border-gray-100 hover:bg-gray-50 cursor-pointer transition-colors ${c.unread > 0 ? 'bg-blue-50' : ''}">
+          <div class="flex justify-between items-start mb-1">
+            <div class="font-medium text-gray-800 text-sm">${c.name}</div><div class="text-xs text-gray-400">${c.time}</div>
+          </div>
+          <div class="text-sm text-gray-600 truncate max-w-[200px]">${c.lastMsg}</div>
+          ${c.unread > 0 ? '<div class="mt-2 w-2 h-2 rounded-full bg-emerald-600"></div>' : ''}
+          <div class="flex items-center gap-2 mt-2"><span class="text-xs ${c.ai ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'} px-2 py-0.5 rounded">${c.ai ? 'AI Agent' : 'Human'}</span></div>
+        </div>
+      `).join('');
+    }
+
+    function openConversation(id) {
+      const c = conversations.find(x => x.id === id);
+      document.getElementById('chatContactName').textContent = c.name;
+      document.getElementById('chatContactPhone').textContent = c.phone;
+      const messages = c.ai ? [
+        { sender: 'buyer', text: 'Hi, I am interested in a 3BHK apartment.', time: '10:00 AM' },
+        { sender: 'ai', text: 'Namaste! I am Priya, your AI sales assistant. Which location and budget are you looking at?', time: '10:01 AM' },
+        { sender: 'buyer', text: 'Bandra area, under 2 crores.', time: '10:05 AM' },
+        { sender: 'ai', text: 'Great! We have Luxury Towers in Bandra with 2BHK starting at INR1.15 Cr and 3BHK at INR1.65 Cr. Would you like to schedule a site visit?', time: '10:06 AM' },
+        { sender: 'buyer', text: 'Can you share the floor plan?', time: '10:10 AM' },
+      ] : [
+        { sender: 'buyer', text: 'I want to book a visit for Saturday', time: '2:00 PM' },
+        { sender: 'human', text: 'Sure! I have checked availability. Saturday at 11 AM works. Shall I confirm?', time: '2:05 PM' },
+      ];
+      const container = document.getElementById('chatMessages');
+      container.innerHTML = messages.map(m => `
+        <div class="${m.sender === 'buyer' ? 'message-buyer' : 'message-ai'}"><div class="text-xs font-semibold mb-1 ${m.sender === 'buyer' ? 'text-gray-700' : 'text-green-800'}">${m.sender === 'buyer' ? c.name : 'Priya (AI)'}</div><div class="text-sm text-gray-800">${m.text}</div><div class="text-xs text-gray-400 mt-1">${m.time}</div></div>
+      `).join('');
+    }
+    function renderVisitsTable() {
+      const tbody = document.getElementById('visitsTableBody');
+      tbody.innerHTML = visitsData.map(v => `
+        <tr class="border-b border-gray-100 hover:bg-gray-50 transition-colors">
+          <td class="pb-3"><div class="font-medium text-gray-800">${v.buyer}</div></td>
+          <td class="pb-3 text-gray-600">${v.property}</td><td class="pb-3 text-gray-600">${v.datetime}</td>
+          <td class="pb-3"><span class="status-badge ${v.status === 'confirmed' ? 'status-qualified' : v.status === 'pending' ? 'status-warm' : v.status === 'completed' ? 'status-new' : 'status-lost'}">${v.status.toUpperCase()}</span></td>
+          <td class="pb-3 text-gray-600">${v.agent}</td><td class="pb-3"><button class="text-sm text-emerald-600 hover:underline">Details</button></td>
+        </tr>
+      `).join('');
+    }
+
+    function renderKnowledgeTable() {
+      const tbody = document.getElementById('knowledgeTableBody');
+      tbody.innerHTML = knowledgeData.map(k => `
+        <tr class="border-b border-gray-100 hover:bg-gray-50 transition-colors">
+          <td class="pb-3 font-medium text-gray-700">${k.category}</td><td class="pb-3 text-gray-600">${k.question}</td><td class="pb-3 text-gray-600 max-w-[300px] truncate">${k.answer}</td><td class="pb-3"><span class="status-badge ${k.status === 'approved' ? 'status-qualified' : 'status-new'}">${k.status.toUpperCase()}</span></td><td class="pb-3"><button class="text-sm text-emerald-600 hover:underline">Edit</button></td></tr>
+      `).join('');
+    }
+
+    function renderTakeoverQueue() {
+      const container = document.getElementById('takeoverQueue');
+      container.innerHTML = takeoverQueue.map(t => `
+        <div class="p-4 bg-red-50 rounded-lg border border-red-100"><div class="flex justify-between items-start mb-2"><div class="font-medium text-gray-800 text-sm">${t.name}</div><div class="text-xs text-gray-400">${t.time}</div></div><div class="text-sm text-gray-700 mb-2">"${t.msg}"</div><div class="flex gap-2"><button class="px-3 py-1 bg-red-600 text-white text-xs rounded hover:bg-red-700 transition-colors">Take Over</button><button class="px-3 py-1 bg-gray-200 text-gray-600 text-xs rounded hover:bg-gray-300 transition-colors">Dismiss</button></div></div>
+      `).join('');
+    }
+    function initCharts() {
+      const ctx1 = document.getElementById('conversionChart').getContext('2d');
+      new Chart(ctx1, { type: 'line', data: { labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], datasets: [{ label: 'Leads', data: [12, 19, 15, 25, 22, 30, 28], borderColor: '#10b981', backgroundColor: 'rgba(16, 185, 129, 0.1)', tension: 0.4, fill: true }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } } });
+      const ctx2 = document.getElementById('statusChart').getContext('2d');
+      new Chart(ctx2, { type: 'doughnut', data: { labels: ['New', 'Qualified', 'Visit Booked', 'Lost'], datasets: [{ data: [45, 30, 15, 10], backgroundColor: ['#3b82f6', '#10b981', '#8b5cf6', '#ef4444'], borderWidth: 0 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } } });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      renderRecentLeads();
+      renderLeadsTable();
+      renderConversations();
+      renderVisitsTable();
+      renderKnowledgeTable();
+      renderTakeoverQueue();
+      initCharts();
+    });
+  </script>
+</body>
+</html>
