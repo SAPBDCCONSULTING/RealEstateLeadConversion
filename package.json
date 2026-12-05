@@ -16,6 +16,7 @@
     "build:web": "npm run build -w apps/web",
     "db:generate": "npm run db:generate -w apps/api",
     "db:migrate": "npm run db:migrate -w apps/api",
+    "db:migrate:deploy": "npm run db:migrate:deploy -w apps/api",
     "db:push": "npm run db:push -w apps/api",
     "db:reset": "npm run db:reset -w apps/api",
     "db:seed": "npm run db:seed -w apps/api",

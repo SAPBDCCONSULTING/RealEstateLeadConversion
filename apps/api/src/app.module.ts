@@ -16,8 +16,10 @@ import { FollowupModule } from './modules/followup/followup.module';
 import { CrmModule } from './modules/crm/crm.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
+import { HealthController } from './modules/health/health.controller';
 
 @Module({
+  controllers: [HealthController],
   imports: [
     // Config — loads .env from project root
     ConfigModule.forRoot({
