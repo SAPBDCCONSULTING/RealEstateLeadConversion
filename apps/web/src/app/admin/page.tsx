@@ -1,5 +1,8 @@
 'use client';
 import UaeOperations from '../../components/UaeOperations';
+import DealCard from '../../components/DealCard';
+import BrandLogo from '../../components/BrandLogo';
+import PropertyProgressDashboard from '../../components/PropertyProgressDashboard';
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
@@ -165,13 +168,14 @@ export default function AdminDashboard() {
       }
 
       if (activeTab === 'dashboard') {
-        const [fRes, sRes, teamRes, leadsRes, visitsRes, chartsRes] = await Promise.all([
+        const [fRes, sRes, teamRes, leadsRes, visitsRes, chartsRes, projectsRes] = await Promise.all([
           adminFetch(`${apiBaseUrl}/analytics/funnel${tenantParam}`).catch(() => null),
           adminFetch(`${apiBaseUrl}/analytics/performance${tenantParam}`).catch(() => null),
           adminFetch(`${apiBaseUrl}/analytics/sales-team${tenantParam}`).catch(() => null),
           adminFetch(`${apiBaseUrl}/leads${tenantParam}`).catch(() => null),
           adminFetch(`${apiBaseUrl}/visits${tenantParam}`).catch(() => null),
           adminFetch(`${apiBaseUrl}/analytics/dashboard-charts${tenantParam}`).catch(() => null),
+          adminFetch(`${apiBaseUrl}/projects${tenantParam}`).catch(() => null),
         ]);
         if (fRes && fRes.ok) setFunnelData(await fRes.json());
         if (chartsRes && chartsRes.ok) setDashboardCharts(await chartsRes.json());
@@ -185,6 +189,7 @@ export default function AdminDashboard() {
           const vData = await visitsRes.json();
           setVisitsList(Array.isArray(vData) ? vData : vData.visits || []);
         }
+        if (projectsRes && projectsRes.ok) setProjectsList(await projectsRes.json());
       } else if (activeTab === 'leads') {
         const res = await adminFetch(`${apiBaseUrl}/leads${tenantParam}`);
         if (res.ok) {
@@ -445,27 +450,28 @@ export default function AdminDashboard() {
   // Loading state while checking localStorage
   if (!authChecked) {
     return (
-      <div className="min-h-screen bg-slate-900 flex items-center justify-center text-slate-400 font-medium">
-        <i className="fa fa-circle-notch fa-spin text-emerald-500 mr-2 text-xl"></i>
-        Verifying developer authorization...
+      <div className="mento-shell flex items-center justify-center text-mento-muted font-medium">
+        <i className="fa fa-circle-notch fa-spin text-mento-blue mr-2 text-xl"></i>
+        Preparing your workspace…
       </div>
     );
   }
 
   // =========================================================================
-  // AUTH SCREEN: Modern Emerald Theme matching admin-dashboard.html
+  // AUTH SCREEN
   // =========================================================================
   if (!currentUser) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center p-6 text-gray-900 font-sans">
-        <div className="max-w-md w-full bg-white rounded-2xl p-8 border border-gray-200 shadow-xl">
-          <div className="text-center mb-6">
-            <div className="w-14 h-14 bg-emerald-600 rounded-xl flex items-center justify-center text-white mx-auto mb-3 shadow-md">
-              <i className="fa fa-home text-2xl"></i>
-            </div>
-            <h1 className="text-2xl font-bold text-gray-800">LeadAgent Admin</h1>
-            <p className="text-sm text-gray-500 mt-1">
-              Select your real estate developer console to sign in
+      <div className="mento-shell flex items-center justify-center p-6">
+        <div className="glass-strong max-w-md w-full rounded-4xl p-8 mento-rise !bg-white/85">
+          <div className="mb-8">
+            <BrandLogo />
+            <h1 className="font-display text-3xl font-light text-mento-ink mt-6 leading-tight">
+              Welcome back to your
+              <span className="font-semibold"> property console</span>
+            </h1>
+            <p className="text-sm text-mento-muted mt-3">
+              Sign in to review leads, deals, and AI-assisted conversations.
             </p>
           </div>
 
@@ -477,25 +483,25 @@ export default function AdminDashboard() {
             className="space-y-4"
           >
             {loginError && (
-              <div className="p-3 bg-red-50 border border-red-200 text-red-600 rounded-lg text-xs font-medium">
+              <div className="p-3 bg-rose-50/90 border border-rose-200 text-rose-700 rounded-2xl text-xs font-medium">
                 <i className="fa fa-triangle-exclamation mr-1"></i> {loginError}
               </div>
             )}
             <div>
-              <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">
-                Email Address
+              <label className="block text-[11px] font-semibold text-mento-soft uppercase tracking-[0.14em] mb-1.5">
+                Email
               </label>
               <input
                 type="email"
                 required
                 value={loginEmail}
                 onChange={(e) => setLoginEmail(e.target.value)}
-                placeholder="e.g. admin@emaar.example.com"
-                className="w-full px-4 py-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition-all"
+                placeholder="admin@emaar.example.com"
+                className="mento-input"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">
+              <label className="block text-[11px] font-semibold text-mento-soft uppercase tracking-[0.14em] mb-1.5">
                 Password
               </label>
               <input
@@ -504,33 +510,26 @@ export default function AdminDashboard() {
                 value={loginPassword}
                 onChange={(e) => setLoginPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full px-4 py-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition-all"
+                className="mento-input"
               />
             </div>
-            <button
-              type="submit"
-              disabled={loginLoading}
-              className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold text-sm shadow-md transition-all flex items-center justify-center gap-2"
-            >
+            <button type="submit" disabled={loginLoading} className="mento-btn w-full py-3">
               {loginLoading ? (
                 <>
-                  <i className="fa fa-circle-notch fa-spin"></i> Signing In...
+                  <i className="fa fa-circle-notch fa-spin"></i> Signing in…
                 </>
               ) : (
                 <>
-                  <span>Sign In to Console</span>
-                  <i className="fa fa-arrow-right"></i>
+                  <span>Continue</span>
+                  <i className="fa fa-arrow-right text-xs"></i>
                 </>
               )}
             </button>
           </form>
 
           <div className="text-center mt-6">
-            <Link
-              href="/"
-              className="text-xs text-emerald-600 hover:text-emerald-700 font-medium hover:underline inline-flex items-center gap-1"
-            >
-              <i className="fa fa-arrow-left"></i> Return to Visitor Grounded Chat & Home
+            <Link href="/" className="text-xs text-mento-blue font-medium hover:underline">
+              ← Back to visitor site
             </Link>
           </div>
         </div>
@@ -539,759 +538,275 @@ export default function AdminDashboard() {
   }
 
   // =========================================================================
-  // MAIN DASHBOARD LAYOUT: Sidebar + Dynamic Views
+  // MAIN DASHBOARD LAYOUT: property progress shell
   // =========================================================================
-  const [viewTitle, viewSubtitle] = navTitles[activeTab] || navTitles.dashboard;
-  const chartPoints = dashboardCharts.trend.map((point, index) => {
-    const x = 45 + index * (643 / Math.max(dashboardCharts.trend.length - 1, 1));
-    const max = Math.max(...dashboardCharts.trend.map((item) => item.count), 1);
-    const y = 210 - (point.count / max) * 175;
-    return `${x},${y}`;
-  });
-  const trendPath = chartPoints.length ? `M${chartPoints.join(' L')}` : '';
-  const statusColors: Record<string, string> = {
-    NEW: '#3b82f6', QUALIFIED: '#10b981', VISIT_REQUESTED: '#8b5cf6',
-    VISIT_BOOKED: '#8b5cf6', VISIT_COMPLETED: '#6366f1', CONVERTED: '#059669', LOST: '#ef4444',
-  };
-  const statusTotal = dashboardCharts.statuses.reduce((sum, row) => sum + row.count, 0);
-  let statusOffset = 0;
-  const statusGradient = statusTotal
-    ? `conic-gradient(${dashboardCharts.statuses.map((row) => {
-        const start = statusOffset;
-        statusOffset += (row.count / statusTotal) * 100;
-        return `${statusColors[row.status] || '#9ca3af'} ${start}% ${statusOffset}%`;
-      }).join(', ')})`
-    : '#e5e7eb';
-
+  const yearlyRevenue =
+    overviewData?.pipelineValueAed ??
+    overviewData?.yearlyRevenue ??
+    displayLeads.length * 1_240_000;
+  const conversion = funnelData?.metrics?.overallConversion ?? 0;
+  const navItems: { id: TabType; label: string; ai?: boolean }[] = [
+    { id: 'dashboard', label: 'Dashboard' },
+    { id: 'leads', label: 'Leads' },
+    { id: 'conversations', label: 'Customers' },
+    { id: 'visits', label: 'Deals' },
+    { id: 'billing', label: 'Payments' },
+    { id: 'conversations', label: 'AI Assistant', ai: true },
+  ];
+  const featuredProject =
+    projectsList[0]?.name ||
+    displayLeads[0]?.project?.name ||
+    'Skyline Projects';
   return (
-    <div className="flex bg-gray-50 text-gray-900 h-screen overflow-hidden font-sans">
-      {/* Mobile Sidebar Toggle Button */}
-      <div className="md:hidden fixed top-4 left-4 z-50">
-        <button
-          onClick={() => setMobileSidebarOpen(!mobileSidebarOpen)}
-          className="bg-white p-2.5 rounded-lg shadow-md border border-gray-200 text-gray-700 hover:bg-gray-50 focus:outline-none"
-        >
-          <i className="fa fa-bars text-lg"></i>
-        </button>
-      </div>
-
-      {/* Mobile Overlay */}
-      {mobileSidebarOpen && (
-        <div
-          className="fixed inset-0 bg-black/40 z-40 md:hidden transition-opacity"
-          onClick={() => setMobileSidebarOpen(false)}
-        />
-      )}
-
-      {/* Sidebar Navigation */}
-      <aside
-        className={`fixed md:static inset-y-0 left-0 z-40 w-64 bg-white border-r border-gray-200 h-screen flex flex-col transform transition-transform duration-200 ease-in-out ${
-          mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
-        }`}
-      >
-        {/* Brand Header */}
-        <div className="p-6 border-b border-gray-200 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 bg-emerald-600 rounded-xl flex items-center justify-center text-white shadow-sm">
-              <i className="fa fa-home text-lg"></i>
-            </div>
-            <div>
-              <span className="font-bold text-xl tracking-tight text-gray-800">LeadAgent</span>
-              <p className="text-[11px] text-gray-500 font-medium -mt-0.5">Admin Dashboard</p>
-            </div>
-          </div>
-          {/* Close for mobile */}
-          <button
-            onClick={() => setMobileSidebarOpen(false)}
-            className="md:hidden text-gray-400 hover:text-gray-600 p-1"
-          >
-            <i className="fa fa-times"></i>
-          </button>
-        </div>
-
-        {/* Navigation Items */}
-        <nav className="p-4 space-y-1 flex-1 overflow-y-auto">
-          <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider px-4 mb-3">
-            Navigation
-          </div>
-
-          <div
-            onClick={() => {
-              setActiveTab('dashboard');
-              setMobileSidebarOpen(false);
-            }}
-            className={`sidebar-item flex items-center gap-3 px-4 py-3 rounded-lg cursor-pointer transition-colors ${
-              activeTab === 'dashboard' ? 'active' : ''
-            }`}
-          >
-            <i
-              className={`fa fa-chart-line w-5 ${
-                activeTab === 'dashboard' ? 'text-emerald-600' : 'text-gray-500'
-              }`}
-            ></i>
-            <span
-              className={`text-sm font-medium ${
-                activeTab === 'dashboard' ? 'text-emerald-900 font-semibold' : 'text-gray-700'
-              }`}
+    <div
+      className={`mento-shell ${
+        activeTab === 'leads' || activeTab === 'visits' ? 'mento-shell--deals' : ''
+      } min-h-screen`}
+    >
+      <header className="sticky top-0 z-40 px-4 md:px-8 pt-5">
+        <div className="glass-strong rounded-3xl px-4 md:px-6 py-3 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              className="md:hidden mento-btn-ghost p-2"
+              onClick={() => setMobileSidebarOpen(!mobileSidebarOpen)}
+              aria-label="Menu"
             >
-              Dashboard
-            </span>
+              <i className="fa fa-bars" />
+            </button>
+            <BrandLogo />
           </div>
 
-          <div
-            onClick={() => {
-              setActiveTab('leads');
-              setMobileSidebarOpen(false);
-            }}
-            className={`sidebar-item flex items-center gap-3 px-4 py-3 rounded-lg cursor-pointer transition-colors ${
-              activeTab === 'leads' ? 'active' : ''
-            }`}
-          >
-            <i
-              className={`fa fa-users w-5 ${
-                activeTab === 'leads' ? 'text-emerald-600' : 'text-gray-500'
-              }`}
-            ></i>
-            <span
-              className={`text-sm font-medium ${
-                activeTab === 'leads' ? 'text-emerald-900 font-semibold' : 'text-gray-700'
-              }`}
-            >
-              Leads
-            </span>
-            <span className="ml-auto bg-gray-100 text-gray-600 text-xs px-2 py-0.5 rounded-full font-medium">
-              {overviewData?.totalLeads ?? displayLeads.length}
-            </span>
-          </div>
+          <nav className="hidden lg:flex items-center gap-1 flex-1 justify-center">
+            {navItems.map((item, idx) => {
+              const active = !item.ai && activeTab === item.id;
+              return (
+                <button
+                  key={`${item.label}-${idx}`}
+                  onClick={() => setActiveTab(item.id)}
+                  className={`nav-pill ${active ? 'nav-pill-active' : ''} ${item.ai ? 'nav-pill-ai' : ''}`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
 
-          <div
-            onClick={() => {
-              setActiveTab('conversations');
-              setMobileSidebarOpen(false);
-            }}
-            className={`sidebar-item flex items-center gap-3 px-4 py-3 rounded-lg cursor-pointer transition-colors ${
-              activeTab === 'conversations' ? 'active' : ''
-            }`}
-          >
-            <i
-              className={`fa fa-comments w-5 ${
-                activeTab === 'conversations' ? 'text-emerald-600' : 'text-gray-500'
-              }`}
-            ></i>
-            <span
-              className={`text-sm font-medium ${
-                activeTab === 'conversations' ? 'text-emerald-900 font-semibold' : 'text-gray-700'
-              }`}
-            >
-              Conversations
-            </span>
-            {inboxItems.length > 0 && (
-              <span className="ml-auto bg-red-100 text-red-600 text-xs px-2 py-0.5 rounded-full font-semibold">
-                {inboxItems.length}
+          <div className="flex items-center gap-2 shrink-0">
+            {currentUser.role === 'PLATFORM_ADMIN' ? (
+              <select
+                value={selectedTenantId}
+                onChange={(e) => setSelectedTenantId(e.target.value)}
+                className="hidden sm:block mento-input !py-1.5 !px-3 text-xs max-w-[160px]"
+              >
+                <option value="">All developers</option>
+                {tenants.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="hidden md:inline text-xs font-medium text-mento-muted px-2">
+                {activeTenantObj?.name || currentUser.tenant?.name}
               </span>
             )}
-          </div>
-
-          <div
-            onClick={() => {
-              setActiveTab('visits');
-              setMobileSidebarOpen(false);
-            }}
-            className={`sidebar-item flex items-center gap-3 px-4 py-3 rounded-lg cursor-pointer transition-colors ${
-              activeTab === 'visits' ? 'active' : ''
-            }`}
-          >
-            <i
-              className={`fa fa-calendar w-5 ${
-                activeTab === 'visits' ? 'text-emerald-600' : 'text-gray-500'
-              }`}
-            ></i>
-            <span
-              className={`text-sm font-medium ${
-                activeTab === 'visits' ? 'text-emerald-900 font-semibold' : 'text-gray-700'
-              }`}
+            <button onClick={loadTabData} className="mento-btn-ghost p-2.5" title="Refresh">
+              <i className={`fa fa-sync ${loading ? 'fa-spin text-mento-blue' : ''}`} />
+            </button>
+            <button
+              onClick={() => setActiveTab('settings')}
+              className="mento-btn-ghost p-2.5"
+              title="Settings"
             >
-              Site Visits
-            </span>
-            {visitsList.length > 0 && (
-              <span className="ml-auto bg-purple-100 text-purple-700 text-xs px-2 py-0.5 rounded-full font-medium">
-                {visitsList.length}
-              </span>
-            )}
-          </div>
-
-          <div
-            onClick={() => {
-              setActiveTab('knowledge');
-              setMobileSidebarOpen(false);
-            }}
-            className={`sidebar-item flex items-center gap-3 px-4 py-3 rounded-lg cursor-pointer transition-colors ${
-              activeTab === 'knowledge' ? 'active' : ''
-            }`}
-          >
-            <i
-              className={`fa fa-book w-5 ${
-                activeTab === 'knowledge' ? 'text-emerald-600' : 'text-gray-500'
-              }`}
-            ></i>
-            <span
-              className={`text-sm font-medium ${
-                activeTab === 'knowledge' ? 'text-emerald-900 font-semibold' : 'text-gray-700'
-              }`}
+              <i className="fa fa-gear" />
+            </button>
+            <button
+              onClick={() => setActiveTab('conversations')}
+              className="mento-btn-ghost p-2.5 relative"
+              title="Inbox"
             >
-              Knowledge Base
-            </span>
-          </div>
-
-          <div
-            onClick={() => {
-              setActiveTab('billing');
-              setMobileSidebarOpen(false);
-            }}
-            className={`sidebar-item flex items-center gap-3 px-4 py-3 rounded-lg cursor-pointer transition-colors ${
-              activeTab === 'billing' ? 'active' : ''
-            }`}
-          >
-            <i
-              className={`fa fa-receipt w-5 ${
-                activeTab === 'billing' ? 'text-emerald-600' : 'text-gray-500'
-              }`}
-            ></i>
-            <span
-              className={`text-sm font-medium ${
-                activeTab === 'billing' ? 'text-emerald-900 font-semibold' : 'text-gray-700'
-              }`}
-            >
-              Billing & Tax
-            </span>
-          </div>
-
-          <div
-            onClick={() => {
-              setActiveTab('team');
-              setMobileSidebarOpen(false);
-            }}
-            className={`sidebar-item flex items-center gap-3 px-4 py-3 rounded-lg cursor-pointer transition-colors ${
-              activeTab === 'team' ? 'active' : ''
-            }`}
-          >
-            <i
-              className={`fa fa-user-shield w-5 ${
-                activeTab === 'team' ? 'text-emerald-600' : 'text-gray-500'
-              }`}
-            ></i>
-            <span
-              className={`text-sm font-medium ${
-                activeTab === 'team' ? 'text-emerald-900 font-semibold' : 'text-gray-700'
-              }`}
-            >
-              Team & Roles
-            </span>
-          </div>
-
-          <div
-            onClick={() => {
-              setActiveTab('transcripts');
-              setMobileSidebarOpen(false);
-            }}
-            className={`sidebar-item flex items-center gap-3 px-4 py-3 rounded-lg cursor-pointer transition-colors ${
-              activeTab === 'transcripts' ? 'active' : ''
-            }`}
-          >
-            <i
-              className={`fa fa-file-lines w-5 ${
-                activeTab === 'transcripts' ? 'text-emerald-600' : 'text-gray-500'
-              }`}
-            ></i>
-            <span
-              className={`text-sm font-medium ${
-                activeTab === 'transcripts' ? 'text-emerald-900 font-semibold' : 'text-gray-700'
-              }`}
-            >
-              Transcripts
-            </span>
-          </div>
-
-          <div
-            onClick={() => {
-              setActiveTab('settings');
-              setMobileSidebarOpen(false);
-            }}
-            className={`sidebar-item flex items-center gap-3 px-4 py-3 rounded-lg cursor-pointer transition-colors ${
-              activeTab === 'settings' ? 'active' : ''
-            }`}
-          >
-            <i
-              className={`fa fa-cog w-5 ${
-                activeTab === 'settings' ? 'text-emerald-600' : 'text-gray-500'
-              }`}
-            ></i>
-            <span
-              className={`text-sm font-medium ${
-                activeTab === 'settings' ? 'text-emerald-900 font-semibold' : 'text-gray-700'
-              }`}
-            >
-              Settings
-            </span>
-          </div>
-        </nav>
-
-        {/* Account Profile Footer */}
-        <div className="p-4 border-t border-gray-200">
-          <div className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider px-2 mb-2">
-            Current Account
-          </div>
-          <div className="flex items-center justify-between p-2 rounded-xl bg-gray-50 border border-gray-100 hover:bg-gray-100/80 transition-colors">
-            <div className="flex items-center gap-2.5 overflow-hidden">
-              <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 font-bold text-xs flex items-center justify-center shrink-0">
-                {currentUser.name.charAt(0)}
-              </div>
-              <div className="truncate">
-                <p className="text-xs font-semibold text-gray-800 truncate">{currentUser.name}</p>
-                <p className="text-[11px] text-gray-500 truncate">{currentUser.email}</p>
-              </div>
-            </div>
+              <i className="fa fa-bell" />
+              {inboxItems.length > 0 && (
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-mento-blue" />
+              )}
+            </button>
             <button
               onClick={handleLogout}
-              title="Sign Out"
-              className="text-gray-400 hover:text-red-600 p-1.5 rounded-lg hover:bg-white transition-colors"
+              className="w-9 h-9 rounded-full bg-mento-ink text-white text-sm font-semibold"
+              title="Sign out"
             >
-              <i className="fa fa-arrow-right-from-bracket text-sm"></i>
+              {currentUser.name.charAt(0)}
             </button>
           </div>
         </div>
-      </aside>
 
-      {/* Main Content Area */}
-      <main className="flex-1 h-screen overflow-y-auto bg-gray-50 p-6 md:p-8" id="mainContent">
-        {/* Dynamic Top Header */}
-        <header className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-800 tracking-tight">{viewTitle}</h1>
-            <p className="text-gray-500 text-sm mt-0.5">{viewSubtitle}</p>
+        {mobileSidebarOpen && (
+          <div className="lg:hidden glass-strong rounded-3xl mt-2 p-3 flex flex-wrap gap-2">
+            {[
+              ...navItems,
+              { id: 'knowledge' as TabType, label: 'Knowledge' },
+              { id: 'team' as TabType, label: 'Team' },
+              { id: 'transcripts' as TabType, label: 'Transcripts' },
+              { id: 'settings' as TabType, label: 'Settings' },
+            ].map((item, idx) => (
+              <button
+                key={`m-${item.label}-${idx}`}
+                onClick={() => {
+                  setActiveTab(item.id);
+                  setMobileSidebarOpen(false);
+                }}
+                className={`nav-pill ${(item as { ai?: boolean }).ai ? 'nav-pill-ai' : ''} ${
+                  activeTab === item.id ? 'nav-pill-active' : ''
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
+        )}
+      </header>
 
-          <div className="flex items-center gap-3 flex-wrap">
-            {/* SuperAdmin Switcher or Tenant Developer Pill */}
-            {currentUser.role === 'PLATFORM_ADMIN' ? (
-              <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-lg border border-gray-300 shadow-sm">
-                <span className="text-xs font-bold text-red-600">👑 PLATFORM ADMIN:</span>
-                <select
-                  value={selectedTenantId}
-                  onChange={(e) => setSelectedTenantId(e.target.value)}
-                  className="text-xs font-semibold text-gray-700 bg-transparent outline-none cursor-pointer"
-                >
-                  <option value="">🌐 All Developers (Aggregate)</option>
-                  {tenants.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      🏢 {t.name} ({t.city})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-lg border border-gray-200 shadow-sm">
-                <span className="text-sm">
-                  🏢
-                </span>
-                <span className="text-xs font-semibold text-gray-800">
-                  {activeTenantObj?.name || currentUser.tenant?.name || 'Developer Console'}
-                </span>
-                <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                  {activeTenantObj?.city || currentUser.tenant?.city || 'NCR'}
-                </span>
-              </div>
-            )}
-
-            <button
-              onClick={loadTabData}
-              className="flex items-center gap-2 px-3 py-2 bg-white border border-gray-300 rounded-lg text-xs font-medium text-gray-700 hover:bg-gray-50 shadow-sm transition-colors"
-            >
-              <i className={`fa fa-sync ${loading ? 'fa-spin text-emerald-600' : 'text-gray-500'}`}></i>
-              <span>{loading ? 'Refreshing...' : 'Refresh'}</span>
-            </button>
-
-            <Link
-              href="/"
-              target="_blank"
-              className="flex items-center gap-2 px-3 py-2 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700 shadow-sm transition-colors"
-            >
-              <i className="fa fa-external-link"></i>
-              <span>Website Chat</span>
-            </Link>
+      <main className="px-4 md:px-8 py-6 md:py-8 max-w-[1400px] mx-auto pb-16" id="mainContent">
+        {!['dashboard', 'leads', 'conversations', 'visits', 'billing'].includes(activeTab) && (
+          <div className="mb-6 flex flex-wrap gap-2">
+            {(['knowledge', 'team', 'transcripts', 'settings'] as TabType[]).map((id) => (
+              <button
+                key={id}
+                onClick={() => setActiveTab(id)}
+                className={`nav-pill ${activeTab === id ? 'nav-pill-active' : ''}`}
+              >
+                {navTitles[id][0]}
+              </button>
+            ))}
           </div>
-        </header>
+        )}
 
         {/* =================================================================== */}
         {/* VIEW 1: DASHBOARD                                                   */}
         {/* =================================================================== */}
         {activeTab === 'dashboard' && (
-          <div className="space-y-8">
-            <UaeOperations api={apiBaseUrl} tenantId={effectiveTenantId || undefined} />
-            {/* 4 Stat KPI Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              {/* Card 1: Total Leads */}
-              <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm hover:shadow-md transition-shadow">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <p className="text-sm font-medium text-gray-500">Total Leads</p>
-                    <h3 className="text-3xl font-bold text-gray-800 mt-1">
-                      {overviewData?.totalLeads ?? displayLeads.length}
-                    </h3>
-                  </div>
-                  <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center text-blue-600 text-lg">
-                    <i className="fa fa-users"></i>
-                  </div>
-                </div>
-                <p className="text-xs text-gray-500 mt-3">Current database total</p>
-              </div>
+          <div className="space-y-6">
+            <PropertyProgressDashboard
+              userName={currentUser.name}
+              userRole={currentUser.role === 'PLATFORM_ADMIN' ? 'Portfolio Manager' : 'Sales Agent'}
+              projectName={featuredProject}
+              developerName={activeTenantObj?.name || currentUser.tenant?.name || 'Dubai'}
+              totalLeads={overviewData?.totalLeads ?? displayLeads.length}
+              activeChats={overviewData?.activeConversations ?? inboxItems.length}
+              bookedVisits={overviewData?.bookedVisits ?? visitsList.length}
+              conversion={conversion}
+              pipelineAed={Number(yearlyRevenue) || displayLeads.length * 1_240_000}
+              onOpenInbox={() => setActiveTab('conversations')}
+            />
 
-              {/* Card 2: Active Conversations */}
-              <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm hover:shadow-md transition-shadow">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <p className="text-sm font-medium text-gray-500">Active Conversations</p>
-                    <h3 className="text-3xl font-bold text-gray-800 mt-1">
-                      {overviewData?.activeConversations ?? inboxItems.length}
-                    </h3>
-                  </div>
-                  <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center text-green-600 text-lg">
-                    <i className="fa fa-comments"></i>
-                  </div>
-                </div>
-                <p className="text-xs text-gray-500 mt-3">Open conversations from the database</p>
-              </div>
-
-              {/* Card 3: Site Visits Booked */}
-              <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm hover:shadow-md transition-shadow">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <p className="text-sm font-medium text-gray-500">Site Visits Booked</p>
-                    <h3 className="text-3xl font-bold text-gray-800 mt-1">
-                      {overviewData?.bookedVisits ?? visitsList.length}
-                    </h3>
-                  </div>
-                  <div className="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center text-purple-600 text-lg">
-                    <i className="fa fa-calendar"></i>
-                  </div>
-                </div>
-                <p className="text-xs text-gray-500 mt-3">Confirmed visit requests</p>
-              </div>
-
-              {/* Card 4: Conversion Rate */}
-              <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm hover:shadow-md transition-shadow">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <p className="text-sm font-medium text-gray-500">Conversion Rate</p>
-                    <h3 className="text-3xl font-bold text-gray-800 mt-1">
-                      {funnelData?.metrics?.overallConversion ?? 0}%
-                    </h3>
-                  </div>
-                  <div className="w-10 h-10 bg-indigo-100 rounded-lg flex items-center justify-center text-indigo-600 text-lg">
-                    <i className="fa fa-chart-pie"></i>
-                  </div>
-                </div>
-                <p className="text-xs text-gray-600 mt-3 font-medium">
-                  Target: 20% (Industry benchmark)
-                </p>
-              </div>
+            <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {displayLeads.slice(0, 6).map((l: any, idx: number) => {
+                const score = String(l.qualificationProfile?.score || l.score || 'COLD').toUpperCase();
+                const probability = score === 'HOT' ? 91 : score === 'WARM' ? 69 : 42;
+                const progress =
+                  l.status === 'CONVERTED' || l.status === 'VISIT_COMPLETED'
+                    ? 100
+                    : l.status?.includes('VISIT')
+                    ? 69
+                    : l.status === 'QUALIFIED'
+                    ? 48
+                    : 28;
+                return (
+                  <DealCard
+                    key={l.id || idx}
+                    title={l.project?.name || l.project || `Lead ${idx + 1}`}
+                    subtitle={l.name || l.contact?.name || 'Inquiring buyer'}
+                    status={l.status}
+                    dealValue={
+                      l.qualificationProfile?.budget ||
+                      l.qualificationProfile?.budgetMax ||
+                      l.budget ||
+                      l.rawData?.budget
+                    }
+                    probability={probability}
+                    progress={progress}
+                    onOpen={() => setActiveTab('conversations')}
+                  />
+                );
+              })}
             </div>
 
-            {/* Dashboard charts */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <div className="lg:col-span-2 bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-                <h3 className="text-lg font-semibold text-gray-800 mb-6">Lead Conversion Trend</h3>
-                <div className="h-64 w-full" role="img" aria-label="Lead conversion trend over the last seven days">
-                  <svg viewBox="0 0 700 240" preserveAspectRatio="none" className="h-full w-full">
-                    {[30, 80, 130, 180, 230].map((y) => <line key={y} x1="42" y1={y} x2="690" y2={y} stroke="#e5e7eb" strokeDasharray="3 4" />)}
-                    {chartPoints.length > 1 && <path d={`${trendPath} L${chartPoints[chartPoints.length - 1].split(',')[0]},230 L${chartPoints[0].split(',')[0]},230 Z`} fill="rgba(16,185,129,.12)" />}
-                    {chartPoints.length > 1 && <path d={trendPath} fill="none" stroke="#10b981" strokeWidth="3" vectorEffect="non-scaling-stroke" />}
-                    {dashboardCharts.trend.map((point, i) => <text key={point.date} x={45 + i * (643 / Math.max(dashboardCharts.trend.length - 1, 1))} y="238" fill="#6b7280" fontSize="11">{new Date(point.date).toLocaleDateString(undefined, { weekday: 'short' })}</text>)}
-                    {dashboardCharts.trend.length === 0 && <text x="350" y="125" textAnchor="middle" fill="#9ca3af" fontSize="13">No lead activity this week</text>}
-                  </svg>
-                </div>
-              </div>
-              <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-                <h3 className="text-lg font-semibold text-gray-800 mb-6">Lead Status Distribution</h3>
-                <div className="h-64 flex flex-col items-center justify-center">
-                  <div className="h-40 w-40 rounded-full" style={{ background: statusGradient }} aria-label="Lead statuses from database" role="img">
-                    <div className="h-24 w-24 rounded-full bg-white m-8" />
-                  </div>
-                  <div className="mt-5 flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs text-gray-500">
-                    {dashboardCharts.statuses.map((row) => <span key={row.status} className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full" style={{ backgroundColor: statusColors[row.status] || '#9ca3af' }} />{row.status.replaceAll('_', ' ')} ({row.count})</span>)}
-                    {dashboardCharts.statuses.length === 0 && <span>No leads yet</span>}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Recent Leads & Takeover Queue Row */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* Recent Leads Table */}
-              <div className="lg:col-span-2 bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-                <div className="flex justify-between items-center mb-4">
-                  <h3 className="text-lg font-semibold text-gray-800">Recent Leads</h3>
-                  <button
-                    onClick={() => setActiveTab('leads')}
-                    className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 hover:underline"
-                  >
-                    View All Leads →
-                  </button>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead>
-                      <tr className="border-b border-gray-200 text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                        <th className="pb-3">Buyer</th>
-                        <th className="pb-3">Phone</th>
-                        <th className="pb-3">Project</th>
-                        <th className="pb-3">Status</th>
-                        <th className="pb-3">Score</th>
-                        <th className="pb-3">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100">
-                      {displayLeads.slice(0, 5).map((l: any, idx: number) => (
-                        <tr key={idx} className="hover:bg-gray-50/70 transition-colors">
-                          <td className="py-3 font-medium text-gray-800">
-                            {l.name || l.contact?.name || 'Inquiring Buyer'}
-                          </td>
-                          <td className="py-3 text-gray-600 text-xs">
-                            {l.phone || l.contact?.phone || '+971 5X XXX XXXX'}
-                          </td>
-                          <td className="py-3 text-gray-600 text-xs">
-                            {l.project?.name || l.project || activeTenantObj?.name || 'Project'}
-                          </td>
-                          <td className="py-3">{renderStatusBadge(l.status)}</td>
-                          <td className="py-3">
-                            {renderScoreBadge(l.qualificationProfile?.score || l.score)}
-                          </td>
-                          <td className="py-3">
-                            <button
-                              onClick={() => setActiveTab('conversations')}
-                              className="text-emerald-600 hover:text-emerald-700 text-xs font-semibold hover:underline"
-                            >
-                              Open Chat
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* AI Takeover Queue & Quick Actions */}
-              <div className="space-y-6">
-                <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-                  <h3 className="text-lg font-semibold text-gray-800 mb-3 flex items-center justify-between">
-                    <span>AI Takeover Queue</span>
-                    <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse"></span>
-                  </h3>
-                  <div className="space-y-3">
-                    {inboxItems.filter((item) => item.isAgentActive).slice(0, 2).map((item) => (
-                      <div key={item.id} className="p-3.5 bg-red-50/80 rounded-lg border border-red-100">
-                        <div className="flex justify-between items-start mb-1">
-                          <span className="font-semibold text-gray-900 text-xs">{item.contact?.name || item.lead?.contact?.name || 'Inquiring buyer'}</span>
-                          <span className="text-[10px] text-gray-400">{item.lastMessageAt ? new Date(item.lastMessageAt).toLocaleString() : ''}</span>
-                        </div>
-                        <p className="text-xs text-gray-700 mb-2.5">{item.lastMessage?.content || item.messages?.[0]?.content || 'Sales agent requested a takeover.'}</p>
-                        <button onClick={() => setActiveTab('conversations')} className="px-3 py-1 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-md shadow-sm transition-colors">Open Conversation</button>
-                      </div>
-                    ))}
-                    {!inboxItems.some((item) => item.isAgentActive) && <p className="text-xs text-gray-500">No conversations awaiting takeover.</p>}
-                  </div>
-                </div>
-
-                {/* Quick Actions */}
-                <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-                  <h3 className="text-lg font-semibold text-gray-800 mb-3">Quick Actions</h3>
-                  <div className="space-y-2.5">
-                    <button
-                      onClick={() => setActiveTab('knowledge')}
-                      className="w-full py-2.5 px-3.5 bg-white border border-gray-200 rounded-lg text-left text-xs font-medium text-gray-700 hover:bg-gray-50 transition-colors flex items-center gap-2.5"
-                    >
-                      <i className="fa fa-plus text-emerald-600"></i>
-                      <span>Add Knowledge FAQ Item</span>
-                    </button>
-                    <button
-                      onClick={() => setActiveTab('visits')}
-                      className="w-full py-2.5 px-3.5 bg-white border border-gray-200 rounded-lg text-left text-xs font-medium text-gray-700 hover:bg-gray-50 transition-colors flex items-center gap-2.5"
-                    >
-                      <i className="fa fa-calendar-plus text-blue-600"></i>
-                      <span>Schedule Property Site Visit</span>
-                    </button>
-                    <button
-                      onClick={() => setActiveTab('billing')}
-                      className="w-full py-2.5 px-3.5 bg-white border border-gray-200 rounded-lg text-left text-xs font-medium text-gray-700 hover:bg-gray-50 transition-colors flex items-center gap-2.5"
-                    >
-                      <i className="fa fa-file-invoice text-purple-600"></i>
-                      <span>Generate Invoice</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Performance by Source & Sales Leaderboard */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Lead Source Performance */}
-              <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-                <h3 className="text-lg font-semibold text-gray-800 mb-4">
-                  Lead Source Performance (FR-8.2)
-                </h3>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead>
-                      <tr className="border-b border-gray-200 text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                        <th className="pb-3">Source</th>
-                        <th className="pb-3">Leads</th>
-                        <th className="pb-3">Qualified</th>
-                        <th className="pb-3">Visits</th>
-                        <th className="pb-3">Conv %</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100 text-xs">
-                      {sourcePerformance.map((src, i) => (
-                        <tr key={i} className="hover:bg-gray-50/70 transition-colors">
-                          <td className="py-2.5 font-semibold text-gray-800">{src.source}</td>
-                          <td className="py-2.5 text-gray-600">{src.totalLeads}</td>
-                          <td className="py-2.5 text-gray-600">{src.qualifiedCount}</td>
-                          <td className="py-2.5 text-emerald-600 font-semibold">{src.visitsCount}</td>
-                          <td className="py-2.5 font-bold text-gray-800">{src.visitRate}%</td>
-                        </tr>
-                      ))}
-                      {sourcePerformance.length === 0 && <tr><td colSpan={5} className="py-4 text-center text-gray-500">No source data available.</td></tr>}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* Sales Team Leaderboard */}
-              <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-                <h3 className="text-lg font-semibold text-gray-800 mb-4">
-                  Sales Team Leaderboard (FR-8.3)
-                </h3>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead>
-                      <tr className="border-b border-gray-200 text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                        <th className="pb-3">Sales Executive</th>
-                        <th className="pb-3">Assigned</th>
-                        <th className="pb-3">Upcoming</th>
-                        <th className="pb-3">Completed</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100 text-xs">
-                      {salesTeam.map((u, i) => (
-                        <tr key={i} className="hover:bg-gray-50/70 transition-colors">
-                          <td className="py-2.5 font-semibold text-gray-800 flex items-center gap-2">
-                            <span className="w-6 h-6 rounded-full bg-blue-100 text-blue-600 font-bold flex items-center justify-center text-[10px]">
-                              {u.name?.charAt(0)}
-                            </span>
-                            <span>{u.name}</span>
-                          </td>
-                          <td className="py-2.5 text-gray-600">{u.assignedLeads}</td>
-                          <td className="py-2.5 text-blue-600 font-semibold">{u.confirmedVisits}</td>
-                          <td className="py-2.5 text-emerald-600 font-bold">{u.completedVisits}</td>
-                        </tr>
-                      ))}
-                      {salesTeam.length === 0 && <tr><td colSpan={4} className="py-4 text-center text-gray-500">No sales team data available.</td></tr>}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+            <div className="glass rounded-3xl p-2 overflow-hidden">
+              <UaeOperations api={apiBaseUrl} tenantId={effectiveTenantId || undefined} />
             </div>
           </div>
         )}
 
-        {/* =================================================================== */}
-        {/* VIEW 2: LEADS MANAGEMENT                                           */}
-        {/* =================================================================== */}
         {activeTab === 'leads' && (
           <div className="space-y-6">
-            <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-              {/* Search & Filter Bar */}
-              <div className="flex flex-wrap gap-4 mb-6">
-                <div className="relative flex-1 min-w-[240px]">
-                  <i className="fa fa-search absolute left-3 top-3 text-gray-400 text-sm"></i>
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+              <div>
+                <h1 className="font-display text-4xl font-light text-mento-ink">
+                  Your <span className="font-semibold">deals</span> at a glance
+                </h1>
+                <p className="text-mento-muted mt-2 text-sm">Track deal value, probability, and payment progress.</p>
+              </div>
+              <div className="flex flex-wrap gap-3">
+                <div className="relative min-w-[240px] flex-1">
+                  <i className="fa fa-search absolute left-3 top-3.5 text-mento-soft text-sm" />
                   <input
                     type="text"
                     value={leadsSearch}
                     onChange={(e) => setLeadsSearch(e.target.value)}
-                    placeholder="Search leads by buyer name, phone, or project..."
-                    className="w-full pl-9 pr-4 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none"
+                    placeholder="Search buyer, phone, or project…"
+                    className="mento-input pl-9"
                   />
                 </div>
                 <select
                   value={leadsStatusFilter}
                   onChange={(e) => setLeadsStatusFilter(e.target.value)}
-                  className="px-4 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none bg-white font-medium"
+                  className="mento-input !w-auto"
                 >
-                  <option value="ALL">All Statuses</option>
+                  <option value="ALL">All statuses</option>
                   <option value="NEW">New</option>
                   <option value="QUALIFIED">Qualified</option>
-                  <option value="VISIT_BOOKED">Visit Booked</option>
+                  <option value="VISIT_BOOKED">Visit booked</option>
                   <option value="LOST">Lost</option>
                 </select>
               </div>
-
-              {/* Leads Table */}
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-gray-200 bg-gray-50/80 text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                      <th className="p-3">Buyer Lead</th>
-                      <th className="p-3">Contact</th>
-                      <th className="p-3">Qualification Profile</th>
-                      <th className="p-3">Status</th>
-                      <th className="p-3">Score</th>
-                      <th className="p-3">Assigned To</th>
-                      <th className="p-3">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {filteredLeads.map((l: any, idx: number) => {
-                      const name = l.name || l.contact?.name || 'Inquiring Buyer';
-                      const phone = l.phone || l.contact?.phone || '+971 5X XXX XXXX';
-                      const proj = l.project?.name || l.project || activeTenantObj?.name || 'Project';
-                      const prof = l.profile || `${l.qualificationProfile?.configuration || 'Not specified'} • ${l.qualificationProfile?.budget || 'Budget not specified'} • ${l.qualificationProfile?.purchaseTimeline || 'Timeline not specified'}`;
-                      const score = l.qualificationProfile?.score || l.score;
-                      const agent = l.assignedTo?.name || l.agent || 'Unassigned';
-
-                      return (
-                        <tr key={l.id || idx} className="hover:bg-gray-50/70 transition-colors">
-                          <td className="p-3">
-                            <div className="flex items-center gap-3">
-                              <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs font-bold shrink-0">
-                                {name.charAt(0)}
-                              </div>
-                              <div>
-                                <div className="font-semibold text-gray-900">{name}</div>
-                                <div className="text-xs text-gray-500">{proj}</div>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="p-3 text-xs text-gray-600">{phone}</td>
-                          <td className="p-3 text-xs text-gray-700 max-w-[220px] truncate">{prof}</td>
-                          <td className="p-3">{renderStatusBadge(l.status)}</td>
-                          <td className="p-3">{renderScoreBadge(score)}</td>
-                          <td className="p-3 text-xs text-gray-600 font-medium">{agent}</td>
-                          <td className="p-3">
-                            <button
-                              onClick={() => setActiveTab('conversations')}
-                              className="text-emerald-600 hover:text-emerald-700 text-xs font-bold hover:underline"
-                            >
-                              Open Chat
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
             </div>
+
+            <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {filteredLeads.map((l: any, idx: number) => {
+                const name = l.name || l.contact?.name || 'Inquiring Buyer';
+                const proj = l.project?.name || l.project || activeTenantObj?.name || 'Project';
+                const score = String(l.qualificationProfile?.score || l.score || 'COLD').toUpperCase();
+                const probability = score === 'HOT' ? 91 : score === 'WARM' ? 69 : 42;
+                const progress =
+                  l.status === 'CONVERTED' || l.status === 'VISIT_COMPLETED'
+                    ? 100
+                    : l.status?.includes('VISIT')
+                    ? 69
+                    : l.status === 'QUALIFIED'
+                    ? 48
+                    : 36;
+                return (
+                  <DealCard
+                    key={l.id || idx}
+                    title={proj}
+                    subtitle={name}
+                    status={l.status}
+                    dealValue={
+                      l.qualificationProfile?.budget ||
+                      l.qualificationProfile?.budgetMax ||
+                      l.budget ||
+                      l.rawData?.budget
+                    }
+                    probability={probability}
+                    progress={progress}
+                    onOpen={() => setActiveTab('conversations')}
+                  />
+                );
+              })}
+            </div>
+            {filteredLeads.length === 0 && (
+              <div className="glass rounded-3xl p-10 text-center text-mento-muted">No leads match this filter.</div>
+            )}
           </div>
         )}
 

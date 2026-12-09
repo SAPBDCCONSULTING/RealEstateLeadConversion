@@ -1,110 +1,208 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
-@import url('https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-  --foreground: #171717;
-  --background: #f8fafc;
-  --primary: #10b981;
-  --primary-light: #ecfdf5;
-  --border: #e5e7eb;
-  --muted: #6b7280;
+  --mento-ink: #14181f;
+  --mento-muted: #6b7280;
+  --mento-blue: #3b82f6;
+  --mento-sky: #60a5fa;
+  --glass-bg: rgba(255, 255, 255, 0.55);
+  --glass-border: rgba(255, 255, 255, 0.72);
+  --glass-strong: rgba(255, 255, 255, 0.72);
+}
+
+html,
+body {
+  min-height: 100%;
 }
 
 body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  color: var(--foreground);
-  background: #f9fafb;
+  font-family: 'DM Sans', system-ui, sans-serif;
+  color: var(--mento-ink);
+  background: #eef1f6;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* Fallback legacy classes for container, hero, & stats */
-.container {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 2rem 1.5rem;
+/* —— Mento glass surface —— */
+@layer components {
+  .mento-shell {
+    position: relative;
+    min-height: 100vh;
+    color: var(--mento-ink);
+    background:
+      linear-gradient(120deg, #e8f1ff 0%, #f4f8ff 38%, rgba(239, 246, 255, 0.55) 62%, rgba(219, 234, 254, 0.35) 100%),
+      url('/skyline-bg.jpg') right center / cover no-repeat fixed;
+  }
+
+  .property-dash {
+    animation: mento-rise 0.55s ease both;
+  }
+
+  .mento-shell--deals {
+    background:
+      linear-gradient(105deg, rgba(248, 250, 252, 0.92) 0%, rgba(248, 250, 252, 0.5) 45%, rgba(248, 250, 252, 0.15) 100%),
+      url('/deals-bg.jpg') right center / cover no-repeat fixed;
+  }
+
+  .glass {
+    background: var(--glass-bg);
+    backdrop-filter: blur(28px) saturate(140%);
+    -webkit-backdrop-filter: blur(28px) saturate(140%);
+    border: 1px solid var(--glass-border);
+    box-shadow: 0 8px 32px rgba(15, 23, 42, 0.07);
+  }
+
+  .glass-strong {
+    background: var(--glass-strong);
+    backdrop-filter: blur(32px) saturate(150%);
+    -webkit-backdrop-filter: blur(32px) saturate(150%);
+    border: 1px solid rgba(255, 255, 255, 0.8);
+    box-shadow: 0 10px 36px rgba(15, 23, 42, 0.08);
+  }
+
+  .nav-pill {
+    @apply px-4 py-2 text-sm font-medium text-mento-muted rounded-2xl transition-all duration-200 cursor-pointer;
+  }
+
+  .nav-pill:hover {
+    @apply text-mento-ink bg-white/40;
+  }
+
+  .nav-pill-active {
+    @apply bg-mento-ink text-white shadow-soft;
+  }
+
+  .nav-pill-ai {
+    @apply text-mento-blue font-semibold;
+  }
+
+  .kpi-delta-up {
+    @apply inline-flex items-center gap-1 rounded-full bg-mento-mint/80 text-emerald-800 text-xs font-semibold px-2.5 py-1;
+  }
+
+  .kpi-delta-down {
+    @apply inline-flex items-center gap-1 rounded-full bg-mento-rose/70 text-rose-800 text-xs font-semibold px-2.5 py-1;
+  }
+
+  .deal-progress {
+    height: 10px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.08);
+    overflow: hidden;
+  }
+
+  .deal-progress > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+  }
+
+  .deal-progress-running > span {
+    background: linear-gradient(90deg, #38bdf8, #2563eb);
+  }
+
+  .deal-progress-contracted > span {
+    background: linear-gradient(90deg, #c084fc, #ec4899);
+  }
+
+  .deal-progress-completed > span {
+    background: linear-gradient(90deg, #6ee7b7, #10b981);
+  }
+
+  .status-running {
+    @apply inline-flex items-center gap-1.5 rounded-full bg-sky-100/90 text-sky-700 text-[11px] font-semibold px-2.5 py-1;
+  }
+
+  .status-contracted {
+    @apply inline-flex items-center gap-1.5 rounded-full bg-violet-100/90 text-violet-700 text-[11px] font-semibold px-2.5 py-1;
+  }
+
+  .status-completed {
+    @apply inline-flex items-center gap-1.5 rounded-full bg-emerald-100/90 text-emerald-700 text-[11px] font-semibold px-2.5 py-1;
+  }
+
+  .bar-chart {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.65rem;
+    height: 180px;
+  }
+
+  .bar-chart .bar {
+    flex: 1;
+    border-radius: 999px 999px 8px 8px;
+    background: rgba(255, 255, 255, 0.55);
+    min-width: 18px;
+    transition: transform 0.25s ease, background 0.25s ease;
+  }
+
+  .bar-chart .bar.is-active {
+    background: linear-gradient(180deg, #93c5fd 0%, #2563eb 100%);
+    box-shadow: 0 8px 20px rgba(37, 99, 235, 0.28);
+  }
+
+  .mento-input {
+    @apply w-full rounded-2xl border border-white/70 bg-white/60 px-4 py-2.5 text-sm outline-none transition;
+    backdrop-filter: blur(12px);
+  }
+
+  .mento-input:focus {
+    @apply border-mento-blue/40 ring-2 ring-mento-blue/20;
+  }
+
+  .mento-btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-2xl bg-mento-ink px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-black;
+  }
+
+  .mento-btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-2xl bg-white/50 px-3 py-2 text-sm font-medium text-mento-ink border border-white/70 transition hover:bg-white/80;
+  }
 }
 
-.hero {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  gap: 1.5rem;
+/* Soft-glassify legacy white panels inside mento shell */
+.mento-shell .bg-white {
+  background: rgba(255, 255, 255, 0.58) !important;
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  border-color: rgba(255, 255, 255, 0.7) !important;
 }
 
-.hero h1 {
-  font-size: 2.25rem;
-  font-weight: 800;
-  letter-spacing: -0.025em;
-  color: #111827;
-  line-height: 1.2;
+.property-dash,
+.property-dash .glass-strong {
+  background: #fff !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
-.hero p {
-  font-size: 1.05rem;
-  color: var(--muted);
-  max-width: 680px;
-  line-height: 1.6;
+.property-dash {
+  background: #e8f1ff !important;
 }
 
-.badge {
-  display: inline-block;
-  padding: 0.25rem 0.75rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  border-radius: 9999px;
-  background: var(--primary-light);
-  color: var(--primary);
-  border: 1px solid #a7f3d0;
+.mento-shell .bg-gray-50,
+.mento-shell .bg-gray-50\/70,
+.mento-shell .bg-gray-50\/80,
+.mento-shell .bg-gray-50\/30 {
+  background: rgba(248, 250, 252, 0.45) !important;
 }
 
-.stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 1.25rem;
-  margin-top: 1.75rem;
-  width: 100%;
-  max-width: 900px;
+.mento-shell .border-gray-200,
+.mento-shell .border-gray-300 {
+  border-color: rgba(255, 255, 255, 0.55) !important;
 }
 
-.stat-card {
-  padding: 1.25rem;
-  background: #ffffff;
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
-  text-align: center;
-  box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.05);
+.mento-shell .rounded-xl,
+.mento-shell .rounded-2xl {
+  border-radius: 1.25rem;
 }
 
-.stat-card h3 {
-  font-size: 0.85rem;
-  color: var(--muted);
-  font-weight: 600;
-  margin-bottom: 0.35rem;
+.mento-shell .shadow-sm,
+.mento-shell .shadow-md,
+.mento-shell .shadow-xl {
+  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.07) !important;
 }
 
-.stat-card .value {
-  font-size: 1.75rem;
-  font-weight: 800;
-  color: #10b981;
-}
-
-/* Sidebar & badge utilities */
-.sidebar-item.active {
-  background: rgba(16, 185, 129, 0.1);
-  border-left: 4px solid #10b981;
-}
-
-.sidebar-item:hover {
-  background: rgba(16, 185, 129, 0.05);
-}
-
+/* Status badges keep readable contrast */
 .status-badge {
   display: inline-flex;
   align-items: center;
@@ -149,38 +247,53 @@ body {
   color: #4b5563;
 }
 
-.ai-badge {
-  background: #f0fdf4;
-  color: #166534;
-  border: 1px solid #bbf7d0;
-}
-
-.human-badge {
-  background: #fffbeb;
-  color: #713f12;
-  border: 1px solid #fde68a;
-}
-
 .message-ai {
-  background: #f0fdf4;
-  border-radius: 0.75rem;
+  background: rgba(240, 253, 244, 0.85);
+  border-radius: 1rem;
   padding: 0.75rem 1rem;
   margin-bottom: 0.75rem;
   border: 1px solid #bbf7d0;
 }
 
 .message-buyer {
-  background: #ffffff;
-  border-radius: 0.75rem;
+  background: rgba(255, 255, 255, 0.85);
+  border-radius: 1rem;
   padding: 0.75rem 1rem;
   margin-bottom: 0.75rem;
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgba(229, 231, 235, 0.8);
 }
 
 .message-sales {
-  background: #eff6ff;
-  border-radius: 0.75rem;
+  background: rgba(239, 246, 255, 0.9);
+  border-radius: 1rem;
   padding: 0.75rem 1rem;
   margin-bottom: 0.75rem;
   border: 1px solid #bfdbfe;
+}
+
+@keyframes mento-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.mento-rise {
+  animation: mento-rise 0.55s ease both;
+}
+
+.mento-rise-delay-1 {
+  animation-delay: 0.08s;
+}
+
+.mento-rise-delay-2 {
+  animation-delay: 0.16s;
+}
+
+.mento-rise-delay-3 {
+  animation-delay: 0.24s;
 }
