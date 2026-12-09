@@ -15,8 +15,8 @@ export default function UaeOperations({ api, tenantId }: {api: string; tenantId?
     return () => {alive=false;};
   },[api,tenantId,preference]);
   useEffect(() => {let alive=true;setTimeline([]);setMortgage(null);setConsent(false); if(selected)request(`leads/${encodeURIComponent(selected)}/timeline`).then(t => {if(alive)setTimeline(t);}).catch(e => {if(alive)setError(e.message);});return()=>{alive=false;};},[selected,api]);
-  return <section className="bg-white rounded-xl border p-6 space-y-5">
-    <h2 className="font-semibold text-xl">Buyer journeys & team performance</h2>
+  return <section className="rounded-3xl p-6 space-y-5">
+    <h2 className="font-display font-medium text-xl">Buyer journeys & team performance</h2>
     {error && <p role="alert" className="text-red-700">{error}</p>}
     <div className="flex flex-wrap gap-4"><label>Buyer preference<select className="block border p-2 rounded" value={preference} onChange={e=>setPreference(e.target.value)}><option value="">All</option><option value="OFF_PLAN">Off-plan</option><option value="READY">Ready</option><option value="EITHER">Either</option></select></label>
     <label>Lead timeline<select className="block border p-2 rounded max-w-full" value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Choose a lead</option>{leads.map(l=><option key={l.id} value={l.id}>{l.contact?.name} · {l.project?.name}{l.goldenVisaInterest !== 'NOT_INDICATED' ? ' · Visa interest' : ''}</option>)}</select></label></div>

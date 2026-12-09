@@ -85,7 +85,7 @@ export class LeadService {
     const [data, total] = await Promise.all([
       this.prisma.lead.findMany({
         where,
-        include: { contact: true, project: true, assignedTo: true },
+        include: { contact: true, project: true, assignedTo: true, qualificationProfile: true },
         skip,
         take: pageSize,
         orderBy: { createdAt: 'desc' },
